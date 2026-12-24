@@ -14,6 +14,10 @@ SQLAlchemy 2.x declarative mapping defines `MonitoredService`; Alembic owns all 
 
 `monitored_services` holds the durable configuration for future checks: an identifier, service name, HTTP/HTTPS target URL, intended check interval, active flag, and audit timestamps.
 
+The additive service configuration migration adds an optional description, environment, timeout and expected HTTP status with safe defaults for existing rows. The API validates names, ranges and the relationship between timeout and interval; responses report `unknown` monitoring status because no checks exist. Lists are ordered by ID with bounded pagination and environment/active filters. PATCH distinguishes omitted fields from a nullable description. Database exceptions are rolled back and returned as generic failures.
+
+Registration validates URL syntax and rejects local or non-public IP literals without making DNS requests. It cannot establish that a hostname will resolve safely later. Before any outbound monitoring, enforce connection-time DNS and IP validation, DNS rebinding protection, redirect restrictions and outbound network controls. Service endpoints have no authentication and must remain bound to local development access. Legacy service targets should be reviewed before monitoring is introduced.
+
 ## Frontend and deployment
 
 React and TypeScript provide a responsive, accessible dark application shell. It probes the real readiness endpoint and represents only its connection state. Development uses Vite's API proxy; Docker uses Nginx to proxy `/api` to the backend. Compose starts PostgreSQL first, then the API, then the frontend, based on health checks.

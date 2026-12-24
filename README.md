@@ -66,10 +66,31 @@ npm run dev
 | --- | --- | --- |
 | `GET` | `/api/v1/health/live` | Process liveness check; does not access the database. |
 | `GET` | `/api/v1/health/ready` | Readiness check; verifies PostgreSQL connectivity. Returns `503` safely if unavailable. |
+| `POST` | `/api/v1/services` | Create a service (201). |
+| `GET` | `/api/v1/services` | List services, with `limit` (1–100), `offset`, `environment` and `is_active` filters (200). |
+| `GET` | `/api/v1/services/{id}` | Retrieve a service (200 or 404). |
+| `PATCH` | `/api/v1/services/{id}` | Partially update a service (200 or 404). |
+| `DELETE` | `/api/v1/services/{id}` | Delete a service (204 or 404). |
+
+Invalid requests return 422. Database failures return a generic 503. The API is unauthenticated and intended only for local development; do not expose it publicly.
+
+For example, in PowerShell with the stack running:
+
+```powershell
+$body = @{ name = 'Example'; target_url = 'https://example.com'; environment = 'staging'; check_interval_seconds = 60; request_timeout_seconds = 10; expected_status_code = 200 } | ConvertTo-Json
+$service = Invoke-RestMethod -Method Post -Uri 'http://localhost:8000/api/v1/services' -ContentType 'application/json' -Body $body
+Invoke-RestMethod "http://localhost:5173/api/v1/services/$($service.id)"
+Invoke-RestMethod -Method Patch -Uri "http://localhost:8000/api/v1/services/$($service.id)" -ContentType 'application/json' -Body '{"description":"Example service"}'
+Invoke-WebRequest -Method Delete -Uri "http://localhost:8000/api/v1/services/$($service.id)"
+```
+
+Names are trimmed and must be 1–100 characters; descriptions are optional and at most 500 characters. Environment is `production`, `staging`, `development`, or `other`. Intervals are 30–3600 seconds, timeout is 1–30 seconds and shorter than the interval, and expected status is 100–599. PATCH accepts `null` only for description. Responses include UTC timestamps and monitoring status `unknown`; no checks are performed yet.
+
+Targets must be HTTP or HTTPS URLs without credentials. Literal non-public, loopback, link-local, reserved, multicast and metadata IPs are rejected, as are localhost and ambiguous hosts. Registration does not resolve DNS or make requests. This validation alone does not prevent SSRF: future monitoring must validate DNS and IPs at connection time, prevent DNS rebinding, restrict redirects, and enforce outbound network controls.
 
 ## Database migrations
 
-From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
+The additive migration `20261224_0002` adds the configuration fields with defaults for existing rows; it does not rewrite the original migration. From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
 
 ```powershell
 alembic upgrade head
@@ -105,4 +126,4 @@ docker compose config
 
 ## Current scope limits
 
-The MonitoredService database model is included, but there are no management APIs or scheduled HTTP checks yet. Incident management, user authentication, notifications, and analytics remain future work.
+Scheduled HTTP checks, incident management, user authentication, notifications, and analytics remain future work. Existing records created before service validation may require review before monitoring is enabled.

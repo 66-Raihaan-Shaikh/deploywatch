@@ -17,6 +17,9 @@ class Database:
         session: Session = self.session_factory()
         try:
             yield session
+        except Exception:
+            session.rollback()
+            raise
         finally:
             session.close()
 

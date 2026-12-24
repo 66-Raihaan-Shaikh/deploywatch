@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.health import router as health_router
+from app.api.v1.services import router as services_router
 from app.core.config import get_settings
 from app.db.database import Database
 
@@ -20,6 +23,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
     application = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
     application.state.database = database
     application.include_router(health_router, prefix="/api/v1")
+    application.include_router(services_router, prefix="/api/v1")
+
+    @application.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
+
     return application
 
 
