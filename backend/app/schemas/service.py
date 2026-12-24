@@ -119,11 +119,19 @@ class ServiceResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
-    monitoring_status: Literal["unknown"] = "unknown"
+    monitoring_status: Literal["unknown", "up", "down", "paused"] = "unknown"
+    latest_check_outcome: str | None = None
+    latest_check_is_current: bool | None = None
+    last_checked_at: datetime | None = None
+    last_response_time_ms: float | None = None
+    last_http_status_code: int | None = None
+    last_error_category: str | None = None
 
-    @field_validator("created_at", "updated_at")
+    @field_validator("created_at", "updated_at", "last_checked_at")
     @classmethod
-    def utc_timestamp(cls, value: datetime) -> datetime:
+    def utc_timestamp(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 

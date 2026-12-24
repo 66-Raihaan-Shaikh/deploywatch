@@ -23,6 +23,7 @@ class MonitoredService(Base):
     request_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("10"))
     expected_status_code: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("200"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    monitoring_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()

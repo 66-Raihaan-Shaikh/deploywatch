@@ -18,6 +18,8 @@ services:
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://deploywatch:deploywatch@db:5432/deploywatch}
+      MONITORING_ENABLED: ${MONITORING_ENABLED:-false}
+      MONITORING_ALLOWED_HOSTS: ${MONITORING_ALLOWED_HOSTS:-}
     depends_on:
       db:
         condition: service_healthy

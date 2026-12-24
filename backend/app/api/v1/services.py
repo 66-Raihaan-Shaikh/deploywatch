@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models import MonitoredService
+from app.monitoring.queries import decorate_services
 from app.schemas.service import Environment, ServiceCreate, ServiceList, ServiceResponse, ServiceUpdate
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -32,6 +33,7 @@ def create_service(payload: ServiceCreate, session: SessionDependency):
     session.add(service)
     session.commit()
     session.refresh(service)
+    decorate_services(session, [service])
     return service
 
 
@@ -44,12 +46,13 @@ def list_services(session: SessionDependency, limit: int = Query(50, ge=1, le=10
         filters.append(MonitoredService.is_active == is_active)
     total = session.scalar(select(func.count()).select_from(MonitoredService).where(*filters))
     items = session.scalars(select(MonitoredService).where(*filters).order_by(MonitoredService.id).offset(offset).limit(limit)).all()
+    decorate_services(session, items)
     return ServiceList(items=[ServiceResponse.model_validate(item) for item in items], total=total or 0, limit=limit, offset=offset)
 
 
 @router.get("/{service_id}", response_model=ServiceResponse)
 def get_service(service_id: int, session: SessionDependency):
-    return find_service(session, service_id)
+    return decorate_services(session, [find_service(session, service_id)])[0]
 
 
 @router.patch("/{service_id}", response_model=ServiceResponse)
@@ -60,10 +63,14 @@ def update_service(service_id: int, payload: ServiceUpdate, session: SessionDepe
     timeout = changes.get("request_timeout_seconds", service.request_timeout_seconds)
     if timeout >= interval:
         raise HTTPException(status_code=422, detail="Request timeout must be less than check interval")
+    material = {"target_url", "request_timeout_seconds", "expected_status_code", "is_active"}
+    if any(key in changes and getattr(service, key) != changes[key] for key in material):
+        service.monitoring_revision = MonitoredService.monitoring_revision + 1
     for key, value in changes.items():
         setattr(service, key, value)
     session.commit()
     session.refresh(service)
+    decorate_services(session, [service])
     return service
 
 
