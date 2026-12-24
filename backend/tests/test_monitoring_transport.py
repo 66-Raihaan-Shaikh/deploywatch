@@ -7,7 +7,7 @@ import pytest
 from app.monitoring.transport import DnsFailure, SecureHttpProbe, UnsafeTarget, public_address
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.1", "169.254.169.254", "224.0.0.1", "::1", "::ffff:8.8.8.8", "2002:7f00:1::", "64:ff9b::a00:1"])
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.1", "169.254.169.254", "224.0.0.1", "::1", "::ffff:8.8.8.8", "2002:7f00:1::", "64:ff9b::a00:1", "fec0::1", "2001:4860::1%eth0"])
 def test_unsafe_address_fails_closed(address):
     with pytest.raises(UnsafeTarget):
         public_address(address)
@@ -16,6 +16,26 @@ def test_unsafe_address_fails_closed(address):
 @pytest.mark.parametrize("address", ["8.8.8.8", "2606:4700:4700::1111"])
 def test_public_address_is_canonical(address):
     assert public_address(address) == address
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 31, float("inf"), float("nan")])
+def test_request_timeout_must_be_bounded(timeout):
+    with pytest.raises(ValueError):
+        asyncio.run(SecureHttpProbe().get("https://example.com/", timeout))
+
+
+@pytest.mark.parametrize("capacity,timeout", [(0, 1), (33, 1), (1, 0), (1, float("inf"))])
+def test_dns_capacity_and_timeout_must_be_bounded(capacity, timeout):
+    with pytest.raises(ValueError):
+        SecureHttpProbe(max_dns_in_flight=capacity, dns_timeout=timeout)
+
+
+def test_unknown_http_transport_fails_closed(monkeypatch):
+    from app.monitoring.transport import _http_transport
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: object())
+    with pytest.raises(RuntimeError, match="Unsupported HTTP transport"):
+        _http_transport()
 
 
 def test_dns_mixed_answers_rejected(monkeypatch):
@@ -65,6 +85,7 @@ def test_request_pins_address_and_retains_host_and_sni(monkeypatch):
 
         def client(**kwargs):
             seen["options"] = kwargs
+            kwargs.pop("transport")
             return original_client(transport=httpx.MockTransport(handle), **kwargs)
 
         monkeypatch.setattr(probe, "_resolve", resolve)
