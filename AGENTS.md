@@ -2,7 +2,7 @@
 
 ## Product and scope
 
-DeployWatch is a professional application deployment and health-monitoring platform for engineering and operations teams. The foundation tracks monitored service configuration and exposes operational health endpoints. Do not present planned work as implemented. Current exclusions include scheduled monitoring, incidents, notifications, authentication, authorization, and analytics unless explicitly added to scope.
+DeployWatch is a professional application deployment and health-monitoring platform for engineering and operations teams. It supports service configuration, manual and opt-in scheduled monitoring, and operational health endpoints. Do not present planned work as implemented. Current exclusions include incidents, notifications, authentication, authorization, and advanced analytics unless explicitly added to scope.
 
 ## Architecture
 
@@ -10,6 +10,7 @@ DeployWatch is a professional application deployment and health-monitoring platf
 - `frontend/` is a React, TypeScript, Vite application. Keep it responsive, accessible, and dark-theme consistent.
 - PostgreSQL 16 is the production database. Tests use an isolated SQLite database only where SQL compatibility permits.
 - Docker Compose orchestrates PostgreSQL, the API, and the frontend. The frontend reverse-proxies `/api` to the backend in containers.
+- Scheduled monitoring is disabled by default, requires the outbound enable flag and operator allowlist, and supports one worker and one replica. Manual and scheduled checks share the same security and concurrency controls.
 - API routes are versioned beneath `/api/v1`. Keep route handlers thin; place settings and database wiring in their respective modules.
 
 ## Coding standards

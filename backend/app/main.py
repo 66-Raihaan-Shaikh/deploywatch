@@ -11,6 +11,7 @@ from app.api.v1.monitoring import router as monitoring_router
 from app.core.config import get_settings
 from app.db.database import Database
 from app.monitoring.execution import MonitoringExecutor
+from app.monitoring.scheduler import MonitoringScheduler
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -19,12 +20,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        yield
-        application.state.database.dispose()
+        application.state.scheduler.start()
+        try:
+            yield
+        finally:
+            await application.state.scheduler.stop()
+            application.state.database.dispose()
 
     application = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
     application.state.database = database
     application.state.monitoring = MonitoringExecutor(database, settings.monitoring_enabled, settings.monitoring_allowed_hosts)
+    application.state.scheduler = MonitoringScheduler(database, application.state.monitoring, settings)
     application.include_router(health_router, prefix="/api/v1")
     application.include_router(services_router, prefix="/api/v1")
     application.include_router(monitoring_router, prefix="/api/v1")

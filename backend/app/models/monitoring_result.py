@@ -10,7 +10,7 @@ class MonitoringResult(Base):
     __tablename__ = "monitoring_results"
     __table_args__ = (
         CheckConstraint("outcome IN ('success', 'failure', 'policy_blocked', 'internal_error')", name="ck_monitoring_outcome"),
-        CheckConstraint("trigger_type = 'manual'", name="ck_monitoring_trigger"),
+        CheckConstraint("trigger_type IN ('manual', 'scheduled')", name="ck_monitoring_trigger"),
         CheckConstraint("http_status_code IS NULL OR http_status_code BETWEEN 100 AND 599", name="ck_monitoring_http_status"),
         CheckConstraint("response_time_ms IS NULL OR response_time_ms >= 0", name="ck_monitoring_duration"),
         Index("ix_monitoring_service_time", "service_id", "checked_at", "id"),

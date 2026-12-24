@@ -1,6 +1,6 @@
 # DeployWatch
 
-DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual HTTP checks, health endpoints, a frontend application shell, and local container tooling. Scheduled checks, incidents, authentication, and analytics are intentionally not implemented yet.
+DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, health endpoints, a frontend application shell, and local container tooling. Incidents, authentication, and advanced analytics are not implemented yet.
 
 ## Architecture
 
@@ -75,6 +75,7 @@ npm run dev
 | `GET` | `/api/v1/services/{id}/checks` | Newest-first history, with bounded `limit` and `offset` (200). |
 | `GET` | `/api/v1/services/{id}/summary` | Observation summary for `hours` (1–720, default 24). |
 | `GET` | `/api/v1/monitoring/summary` | Aggregate observation and current service counts for `hours` (1–720, default 24). |
+| `GET` | `/api/v1/monitoring/scheduler/status` | Read-only scheduler state and safe operational settings. |
 
 Invalid requests return 422. Database failures return a generic 503. The API is unauthenticated and intended only for local development; do not expose it publicly.
 
@@ -94,7 +95,7 @@ Targets must be HTTP or HTTPS URLs without credentials. Literal non-public, loop
 
 ## Database migrations
 
-Migration `20261224_0003` adds monitoring history and a configuration revision. Earlier migrations are unchanged. Deleting a service cascades to its check history. History has no automatic retention limit yet. From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
+Migration `20261224_0003` adds monitoring history and a configuration revision; `20261224_0004` permits the scheduled trigger. Earlier migrations are unchanged. Deleting a service cascades to its check history. From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
 
 ```powershell
 alembic upgrade head
@@ -130,7 +131,7 @@ docker compose config
 
 ## Current scope limits
 
-Scheduled HTTP checks, incident management, user authentication, notifications, and advanced analytics remain future work. Existing records created before service validation may require review before monitoring is enabled.
+Incident management, user authentication, notifications, and advanced analytics remain future work. Existing records created before service validation may require review before monitoring is enabled.
 
 ## Manual monitoring
 
@@ -150,12 +151,41 @@ $env:MONITORING_ENABLED = 'false'
 docker compose up -d --no-deps backend
 ```
 
-Checks for unknown services return 404; paused or already-running checks return 409; unapproved hosts return 403; capacity or per-service rate limits return 429; and disabled monitoring or a database failure returns 503. A completed check with a target failure still returns 200 with a persisted failure result. Capacity is four checks per process and the same service has a five-second minimum spacing between completed checks. These limits are process-local: use exactly one backend worker and one replica. There is no scheduler in this milestone.
+Checks for unknown services return 404; paused or already-running checks return 409; unapproved hosts return 403; capacity or per-service rate limits return 429; and disabled monitoring or a database failure returns 503. A completed check with a target failure still returns 200 with a persisted failure result. Capacity is four checks per process and the same service has a five-second minimum spacing between completed checks. These limits are process-local: use exactly one backend worker and one replica.
 
-An active service is `unknown` until a valid observation, `up` after a successful observation, or `down` after a target failure; inactive services are `paused`. Policy-blocked or internal errors are reported as the latest outcome but do not change the most recent valid status. Results carry a configuration revision: changing the target, timeout, expected status, or active flag makes previous observations stale for current status. Latest-check fields can refer to an older revision; `latest_check_is_current` identifies that case. No time-based expiry is applied yet, so current status may remain old until another check occurs.
+An active service is `unknown` until a valid observation, `up` after a successful observation, or `down` after a target failure; inactive services are `paused`. Policy-blocked or internal errors are reported as the latest outcome but do not change the most recent valid status. Results carry a configuration revision: changing the target, timeout, expected status, or active flag makes previous observations stale for current status. Latest-check fields can refer to an older revision; `latest_check_is_current` identifies that case. `monitoring_is_stale` is true when the latest eligible current-revision observation is older than the greater of three intervals or 120 seconds; it is null for paused or unknown services. The aggregate `stale_services` count is a subset of up/down counts. A frontend should label stale up/down values as past observations, not confirmed current availability.
 
 Summaries default to the past 24 hours, bounded to 1–720 hours. Total checks include all outcomes; successes and failures count eligible target observations. Observed uptime is successes divided by eligible observations, not continuous availability. Average response time uses measured durations for those eligible observations, including failed attempts when available. Historical summary statistics include observations of previous configurations. Uptime and average response time are null when there are no eligible measurements.
 
 The secure probe's tests use local HTTP and HTTPS sockets and an ephemeral test CA; they do not make internet requests or change the system trust store. The tested HTTPX/httpcore versions connect to a validated numeric IP while preserving the original HTTP Host and TLS SNI/certificate hostname. DNS answers are all checked before connecting, redirects and environment proxies are disabled, and the response body is not consumed. Each probe uses a fresh client and closes its connection.
 
 Probe timeouts are bounded at 30 seconds, including DNS and request processing; the default DNS timeout is three seconds. A wrapper closes the underlying socket if TLS negotiation is cancelled. It uses a private HTTPX/httpcore pool hook, so both versions are pinned and upgrades require rerunning the socket tests. System DNS calls can continue in background threads after cancellation, so the shared probe retains its limited DNS slot until the resolver finishes. Application-level address checks do not replace network egress controls: Docker's default network provides no verified destination restrictions.
+
+## Scheduled monitoring
+
+The scheduler is disabled by default. It runs only when `MONITORING_ENABLED=true`, `MONITORING_SCHEDULER_ENABLED=true`, and `MONITORING_ALLOWED_HOSTS` is nonempty. `MONITORING_SCHEDULER_POLL_SECONDS` defaults to 5 (range 1–60), and `MONITORING_RESULT_RETENTION_DAYS` defaults to 30 (range 1–3650). These settings do not change the allowlist or network validation.
+
+For an approved example service, from the repository root in PowerShell:
+
+```powershell
+$env:MONITORING_ENABLED = 'true'
+$env:MONITORING_SCHEDULER_ENABLED = 'true'
+$env:MONITORING_ALLOWED_HOSTS = 'example.com'
+docker compose up -d --no-deps --wait backend
+$body = @{ name = 'Scheduled example'; target_url = 'https://example.com/'; check_interval_seconds = 60 } | ConvertTo-Json
+$service = Invoke-RestMethod -Method Post 'http://localhost:8000/api/v1/services' -ContentType 'application/json' -Body $body
+Invoke-RestMethod 'http://localhost:5173/api/v1/monitoring/scheduler/status'
+Invoke-RestMethod "http://localhost:8000/api/v1/services/$($service.id)/checks"
+# After verification, delete only the example service and restore disabled defaults.
+Invoke-WebRequest -Method Delete "http://localhost:8000/api/v1/services/$($service.id)"
+$env:MONITORING_SCHEDULER_ENABLED = 'false'
+$env:MONITORING_ENABLED = 'false'
+$env:MONITORING_ALLOWED_HOSTS = ''
+docker compose up -d --no-deps --wait backend
+```
+
+At startup and on each poll, the scheduler scans a round-robin page of at most 32 active services and dispatches at most two due checks, within the shared four-check limit. A new service or a new configuration revision becomes due promptly, subject to the five-second spacing and capacity. A check is next due one configured interval after the last completed check for that revision; recent manual checks count. Interval edits recalculate from that last check. Paused and unapproved services are skipped. Resuming or changing a material configuration creates a new revision; old in-flight results remain historical. Missed intervals are coalesced into a single current check after restart, not replayed.
+
+Database failures back off up to 60 seconds and the loop retries. On shutdown it cancels scheduled work and waits up to five seconds; synchronous database work and system DNS resolver threads cannot be forcibly stopped and may outlive that grace period. Use one worker and one replica: coordination is process-local. The scheduler status endpoint reports disabled, running, or degraded state without exposing target details.
+
+While the scheduler is running, retention cleanup starts after one hour and runs at most once per hour. Each pass deletes at most 100 results older than the configured retention period, while retaining the latest eligible observation for each current service revision. Recent results and service configuration are preserved. Older summary totals can shrink as history expires; no cleanup runs while the scheduler is disabled.

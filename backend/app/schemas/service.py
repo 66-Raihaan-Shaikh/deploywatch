@@ -126,8 +126,10 @@ class ServiceResponse(BaseModel):
     last_response_time_ms: float | None = None
     last_http_status_code: int | None = None
     last_error_category: str | None = None
+    last_observed_at: datetime | None = None
+    monitoring_is_stale: bool | None = None
 
-    @field_validator("created_at", "updated_at", "last_checked_at")
+    @field_validator("created_at", "updated_at", "last_checked_at", "last_observed_at")
     @classmethod
     def utc_timestamp(cls, value: datetime | None) -> datetime | None:
         if value is None:

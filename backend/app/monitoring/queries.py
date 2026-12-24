@@ -30,6 +30,7 @@ def decorate_services(session, services):
                             .where(valid_ranked.c.rank == 1, valid_ranked.c.service_id.in_(ids))).all()
     latest_by_service = {item.service_id: item for item in latest}
     valid_by_service = {item.service_id: item for item in valid}
+    now = datetime.now(timezone.utc)
     for service in services:
         observation = valid_by_service.get(service.id)
         result = latest_by_service.get(service.id)
@@ -42,6 +43,12 @@ def decorate_services(session, services):
         service.last_response_time_ms = result.response_time_ms if result else None
         service.last_http_status_code = result.http_status_code if result else None
         service.last_error_category = result.error_category if result else None
+        service.last_observed_at = observation.checked_at if observation else None
+        observed_at = observation.checked_at if observation else None
+        if observed_at is not None and observed_at.tzinfo is None:
+            observed_at = observed_at.replace(tzinfo=timezone.utc)
+        service.monitoring_is_stale = (now - observed_at > timedelta(seconds=max(3 * service.check_interval_seconds, 120))
+                                       if service.is_active and observed_at is not None else None)
     return services
 
 
@@ -66,9 +73,10 @@ def observation_summary(session, hours: int, service_id: int | None = None):
 
 def service_counts(session):
     ranked = _ranked(eligible=True)
-    current = (select(MonitoringResult.service_id.label("service_id"), MonitoringResult.outcome.label("outcome"))
+    current = (select(MonitoringResult.service_id.label("service_id"), MonitoringResult.outcome.label("outcome"),
+                      MonitoringResult.checked_at.label("checked_at"))
                .join(ranked, MonitoringResult.id == ranked.c.result_id).where(ranked.c.rank == 1)).subquery()
-    return session.execute(select(
+    counts = session.execute(select(
         func.count(MonitoredService.id),
         func.coalesce(func.sum(case((MonitoredService.is_active.is_(True), 1), else_=0)), 0),
         func.coalesce(func.sum(case((MonitoredService.is_active.is_(False), 1), else_=0)), 0),
@@ -76,3 +84,14 @@ def service_counts(session):
         func.coalesce(func.sum(case(((MonitoredService.is_active.is_(True)) & (current.c.outcome == "failure"), 1), else_=0)), 0),
         func.coalesce(func.sum(case(((MonitoredService.is_active.is_(True)) & (current.c.outcome.is_(None)), 1), else_=0)), 0),
     ).outerjoin(current, current.c.service_id == MonitoredService.id)).one()
+    observations = session.execute(select(current.c.checked_at, MonitoredService.check_interval_seconds)
+                                   .join(current, current.c.service_id == MonitoredService.id)
+                                   .where(MonitoredService.is_active.is_(True))).yield_per(500)
+    now = datetime.now(timezone.utc)
+    stale = 0
+    for checked_at, interval in observations:
+        if checked_at.tzinfo is None:
+            checked_at = checked_at.replace(tzinfo=timezone.utc)
+        if now - checked_at > timedelta(seconds=max(3 * interval, 120)):
+            stale += 1
+    return (*counts, stale)

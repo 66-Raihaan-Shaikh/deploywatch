@@ -14,7 +14,7 @@ class ResultResponse(BaseModel):
     response_time_ms: float | None
     error_category: str | None
     error_description: str | None
-    trigger_type: Literal["manual"]
+    trigger_type: Literal["manual", "scheduled"]
 
     @field_validator("checked_at")
     @classmethod
@@ -46,3 +46,18 @@ class AggregateSummary(ObservationSummary):
     up_services: int
     down_services: int
     unknown_services: int
+    stale_services: int
+
+
+class SchedulerStatus(BaseModel):
+    state: Literal["disabled", "running", "degraded"]
+    monitoring_enabled: bool
+    scheduler_enabled: bool
+    allowlist_configured: bool
+    scheduler_running: bool
+    last_successful_cycle: datetime | None
+    last_error_category: str | None
+    in_flight_checks: int
+    max_concurrent_checks: int
+    poll_seconds: int
+    retention_days: int

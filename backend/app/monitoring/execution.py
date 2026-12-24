@@ -1,4 +1,4 @@
-"""Manual monitoring with process-local admission control and isolated sessions."""
+"""Monitoring execution with process-local admission control and isolated sessions."""
 import ssl
 import time
 from datetime import datetime, timedelta, timezone
@@ -34,7 +34,7 @@ class MonitoringExecutor:
         self.probe = SecureHttpProbe()
         self._in_flight: set[int] = set()
 
-    def _snapshot(self, service_id: int):
+    def _snapshot(self, service_id: int, trigger_type: str):
         with self.database.session_factory() as session:
             service = session.get(MonitoredService, service_id)
             if service is None:
@@ -55,6 +55,16 @@ class MonitoringExecutor:
                     last = last.replace(tzinfo=timezone.utc)
                 if datetime.now(timezone.utc) - last < timedelta(seconds=MIN_CHECK_SPACING_SECONDS):
                     raise HTTPException(status_code=429, detail="Please wait before checking this service again")
+            if trigger_type == "scheduled":
+                current = session.scalar(select(MonitoringResult.checked_at).where(
+                    MonitoringResult.service_id == service_id,
+                    MonitoringResult.config_revision == service.monitoring_revision,
+                ).order_by(MonitoringResult.checked_at.desc(), MonitoringResult.id.desc()).limit(1))
+                if current is not None:
+                    if current.tzinfo is None:
+                        current = current.replace(tzinfo=timezone.utc)
+                    if datetime.now(timezone.utc) - current < timedelta(seconds=service.check_interval_seconds):
+                        raise HTTPException(status_code=409, detail="Service is not due")
             return service.target_url, service.request_timeout_seconds, service.expected_status_code, service.monitoring_revision
 
     def _persist(self, result: MonitoringResult) -> MonitoringResult:
@@ -70,14 +80,16 @@ class MonitoringExecutor:
                 raise
         return result
 
-    async def check(self, service_id: int) -> MonitoringResult:
+    async def check(self, service_id: int, trigger_type: str = "manual") -> MonitoringResult:
+        if trigger_type not in ("manual", "scheduled"):
+            raise ValueError("Unsupported check trigger")
         if service_id in self._in_flight:
             raise HTTPException(status_code=409, detail="A check is already in progress")
         if len(self._in_flight) >= MAX_CONCURRENT_CHECKS:
             raise HTTPException(status_code=429, detail="Monitoring capacity reached")
         self._in_flight.add(service_id)
         try:
-            target, timeout, expected, revision = await anyio.to_thread.run_sync(self._snapshot, service_id)
+            target, timeout, expected, revision = await anyio.to_thread.run_sync(self._snapshot, service_id, trigger_type)
 
             start = time.monotonic()
             outcome, category, description, status_code = "success", None, None, None
@@ -105,7 +117,7 @@ class MonitoringExecutor:
             elapsed = max(0.0, (time.monotonic() - start) * 1000)
             result = MonitoringResult(service_id=service_id, checked_at=datetime.now(timezone.utc), outcome=outcome,
                                       http_status_code=status_code, response_time_ms=elapsed if outcome in ("success", "failure") else None,
-                                      error_category=category, error_description=description, trigger_type="manual", config_revision=revision)
+                                      error_category=category, error_description=description, trigger_type=trigger_type, config_revision=revision)
             return await anyio.to_thread.run_sync(self._persist, result)
         finally:
             self._in_flight.discard(service_id)
