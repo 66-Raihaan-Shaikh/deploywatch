@@ -18,6 +18,8 @@ The additive service configuration migration adds an optional description, envir
 
 Registration validates URL syntax and rejects local or non-public IP literals without making DNS requests. It cannot establish that a hostname will resolve safely later. Before any outbound monitoring, enforce connection-time DNS and IP validation, DNS rebinding protection, redirect restrictions and outbound network controls. Service endpoints have no authentication and must remain bound to local development access. Legacy service targets should be reviewed before monitoring is introduced.
 
+An unconnected experimental HTTP probe in `app/monitoring/transport.py` resolves and validates all returned addresses, requests a numeric address while retaining the original Host and TLS hostname, disables redirects and environment proxies, and does not consume response bodies. Its unit tests exercise mocked DNS and HTTP transport. The probe is not wired to the application: real-socket destination pinning, TLS hostname verification, DNS timeout behavior, response bounds, and network policy have not yet been verified end to end. It must remain disabled until those controls are independently verified. Docker's default bridge network does not enforce outbound restrictions; a deployment needs separate egress policy that blocks private, metadata, and other prohibited destinations, including IPv6 and translation paths.
+
 ## Frontend and deployment
 
 React and TypeScript provide a responsive, accessible dark application shell. It probes the real readiness endpoint and represents only its connection state. Development uses Vite's API proxy; Docker uses Nginx to proxy `/api` to the backend. Compose starts PostgreSQL first, then the API, then the frontend, based on health checks.

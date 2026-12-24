@@ -127,3 +127,5 @@ docker compose config
 ## Current scope limits
 
 Scheduled HTTP checks, incident management, user authentication, notifications, and analytics remain future work. Existing records created before service validation may require review before monitoring is enabled.
+
+An experimental outbound probe exists for security testing but is not connected to an API or scheduler. Do not use it for production checks until real-socket pinning, TLS, and outbound network controls have been verified. No monitoring results are currently recorded.
