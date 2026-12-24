@@ -34,6 +34,7 @@ docker compose up --build
 ```
 
 Open `http://localhost:5173`. The API is available at `http://localhost:8000` directly, and through the frontend at `/api`.
+The published ports bind to loopback for local development.
 The backend container applies the included Alembic migration before starting.
 
 ## Run locally on Windows
