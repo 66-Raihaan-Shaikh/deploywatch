@@ -1,0 +1,45 @@
+# DeployWatch Engineering Guide
+
+## Product and scope
+
+DeployWatch is a professional application deployment and health-monitoring platform for engineering and operations teams. The foundation tracks monitored service configuration and exposes operational health endpoints. Do not present planned work as implemented. Current exclusions include scheduled monitoring, incidents, notifications, authentication, authorization, and analytics unless explicitly added to scope.
+
+## Architecture
+
+- `backend/` is a Python 3.12 FastAPI service using SQLAlchemy 2.x and Alembic.
+- `frontend/` is a React, TypeScript, Vite application. Keep it responsive, accessible, and dark-theme consistent.
+- PostgreSQL 16 is the production database. Tests use an isolated SQLite database only where SQL compatibility permits.
+- Docker Compose orchestrates PostgreSQL, the API, and the frontend. The frontend reverse-proxies `/api` to the backend in containers.
+- API routes are versioned beneath `/api/v1`. Keep route handlers thin; place settings and database wiring in their respective modules.
+
+## Coding standards
+
+- Make the smallest coherent change and reuse existing modules before adding new ones.
+- Use type annotations and clear names. Follow existing formatting and import conventions.
+- Use SQLAlchemy 2.x declarative mappings and Alembic migrations for persistent schema changes. Never create production schema at application startup.
+- Design API responses deliberately; do not expose stack traces, connection strings, credentials, or internal infrastructure details.
+- Keep frontend components focused. Do not hardcode operational statistics or claim unavailable capabilities.
+
+## Security and configuration
+
+- Never commit secrets, credentials, private keys, `.env`, or generated local databases.
+- Read configuration from environment variables. Maintain `.env.example` with placeholders only.
+- Validate externally supplied data before persistence. Use parameterized ORM or SQLAlchemy expressions; do not construct SQL from input.
+- Health and error responses must be safe for public operational use.
+
+## Testing and quality
+
+- Add or update tests for changed backend behavior, including success and failure paths.
+- Keep tests isolated: do not require a developer's PostgreSQL instance or real external service.
+- Before handoff, run applicable backend tests, frontend production build, and `docker compose config`. Report actual results accurately.
+- Keep CI aligned with the locally documented commands.
+
+## Common commands (PowerShell)
+
+```powershell
+Set-Location backend; ..\.venv\Scripts\python.exe -m pytest -q
+Set-Location backend; alembic upgrade head
+Set-Location frontend; npm run build
+docker compose config
+docker compose up --build
+```
