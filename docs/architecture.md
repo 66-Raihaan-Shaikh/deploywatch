@@ -36,6 +36,8 @@ Application-level destination checks are not network isolation: Docker's default
 
 ## Frontend and deployment
 
-React and TypeScript provide a responsive, accessible dark application shell. It probes the real readiness endpoint and represents only its connection state. Development uses Vite's API proxy; Docker uses Nginx to proxy `/api` to the backend. Compose starts PostgreSQL first, then the API, then the frontend, based on health checks.
+React, TypeScript and React Router provide a responsive dark operations workspace. The frontend separates routed pages, layout and reusable service components, typed API contracts, and connectivity state. A shared same-origin client calls `/api/v1`, propagates cancellation for page loads, and converts network, database and validation failures into user-facing messages. The Overview displays actual summary values and distinguishes unavailable measurements; Services implements API-backed CRUD, server-side environment/state filtering and pagination, plus clearly labelled current-page search. Settings is read-only. Incident and deployment pages identify future work.
+
+The CSS design system uses canvas, surface, border, muted-text, accent and status tokens. Status text accompanies color; native modal dialogs provide focus containment and Escape dismissal. Development uses Vite's API proxy; Docker uses Nginx to proxy `/api` to the backend and serves SPA routes with a fallback. Compose starts PostgreSQL first, then the API, then the frontend, based on health checks. Vitest and Testing Library exercise the frontend against mocked responses; detailed charts and history views are reserved for Task 05B.
 
 The frontend health check requests Nginx over IPv4 loopback: `localhost` can resolve to IPv6 while the configured Nginx listener is IPv4. Published development ports bind only to host loopback. Docker build contexts exclude local dependencies, generated output, caches, and environment files.

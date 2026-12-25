@@ -1,6 +1,6 @@
 # DeployWatch
 
-DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, health endpoints, a frontend application shell, and local container tooling. Incidents, authentication, and advanced analytics are not implemented yet.
+DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, health endpoints, a responsive operations workspace, and local container tooling. Incidents, authentication, and advanced analytics are not implemented yet.
 
 ## Architecture
 
@@ -15,7 +15,7 @@ See [architecture decisions](docs/architecture.md) for details.
 
 - Windows 10/11 with PowerShell
 - Python 3.12
-- Node.js 20 LTS or newer
+- Node.js 22.13 or newer
 - PostgreSQL 16 (for local non-Docker use), or Docker Desktop with Compose
 
 ## Configuration
@@ -56,8 +56,24 @@ In a second PowerShell window:
 
 ```powershell
 Set-Location frontend
-npm install
+npm ci
 npm run dev
+```
+
+The Vite development server proxies `/api` to the local backend. The production Nginx container serves the React app and proxies the same paths to the backend; client requests do not embed a backend host.
+
+## Operations workspace
+
+The React and TypeScript frontend has routed Overview, Services, and read-only Settings pages. Incidents and Deployments are clearly marked as future features. The Overview uses the real 24-hour summary and service list; a dash means no measurement is available. Stale service observations are labelled separately from current availability.
+
+In Services, add or edit a service with its name, HTTP(S) target, optional description, environment, interval, timeout, expected status, and active state. Pause or resume through the row actions. Deletion requires confirmation and removes the service's monitoring history. Environment and active-state filters use the API; the search field filters only the currently loaded page. Registering a service does not approve its target hostname or enable outbound checks.
+
+The interface uses CSS variables for the dark canvas, surfaces, borders, status colors, and teal accent. Components are organized under `frontend/src/components`, routed screens under `pages`, shared request types under `types`, and the same-origin client under `api`. Settings exposes operational status only; monitoring and its allowlist remain operator-controlled environment settings.
+
+To rebuild only the frontend container after changes:
+
+```powershell
+docker compose up --build -d --no-deps frontend
 ```
 
 ## API endpoints
@@ -120,6 +136,9 @@ Build the frontend production bundle:
 
 ```powershell
 Set-Location frontend
+npm ci
+npm test
+npm run typecheck
 npm run build
 ```
 
@@ -131,7 +150,7 @@ docker compose config
 
 ## Current scope limits
 
-Incident management, user authentication, notifications, and advanced analytics remain future work. Existing records created before service validation may require review before monitoring is enabled.
+Detailed monitoring charts and history views are reserved for Task 05B; incident and deployment workflows remain future work. User authentication, notifications, and advanced analytics are not implemented. Existing records created before service validation may require review before monitoring is enabled.
 
 ## Manual monitoring
 
