@@ -208,3 +208,33 @@ At startup and on each poll, the scheduler scans a round-robin page of at most 3
 Database failures back off up to 60 seconds and the loop retries. On shutdown it cancels scheduled work and waits up to five seconds; synchronous database work and system DNS resolver threads cannot be forcibly stopped and may outlive that grace period. Use one worker and one replica: coordination is process-local. The scheduler status endpoint reports disabled, running, or degraded state without exposing target details.
 
 While the scheduler is running, retention cleanup starts after one hour and runs at most once per hour. Each pass deletes at most 100 results older than the configured retention period, while retaining the latest eligible observation for each current service revision. Recent results and service configuration are preserved. Older summary totals can shrink as history expires; no cleanup runs while the scheduler is disabled.
+
+## Monitoring dashboard
+
+The Overview shows current inventory, last-known states, scheduler state, recent persisted activity and response-time history. Select one hour, six hours, 24 hours, seven days or 30 days for historical metrics. Service names open `/services/:id`, where configuration, sampled availability, response-time history and paginated check results are available. Refresh reloads data without performing a check. Run check is an explicit action and requires outbound monitoring and an approved hostname; it never changes operator settings. A completed check with a target failure is displayed as a result, not an API error.
+
+`GET /api/v1/monitoring/timeseries?hours=24&service_id=123` returns 48 time buckets (omit `service_id` for all services); `hours` is bounded to 1–720. Each latency is the mean of measured success/failure observations in that bucket, weighted per check; null means no measurement. Buckets report counts for successes, failures, policy blocks and internal errors. Availability blocks represent sampled checks, with failure taking display priority over policy blocks, internal errors and then success; they do not describe continuous availability. `/api/v1/monitoring/recent?limit=10` returns at most 50 newest checks. Check history marks whether each configuration revision is current. Historical results can include prior configurations and retention can remove older records. The final chart bucket may be incomplete. Current up/down totals include stale last-known observations, which are reported separately.
+
+```powershell
+Invoke-RestMethod 'http://localhost:5173/api/v1/monitoring/timeseries?hours=24'
+Invoke-RestMethod 'http://localhost:5173/api/v1/monitoring/recent?limit=10'
+Set-Location frontend
+npm test
+npm run typecheck
+npm run build
+Set-Location ..
+docker compose up --build -d --no-deps frontend
+```
+
+The dashboard uses Recharts and manual data refresh; the connectivity indicator refreshes separately. No monitoring is automatically enabled. Incident and deployment features remain future work.
+
+Frontend tests require a compatible Node release (the project specifies Node 22.13 or newer) and the dependencies from `npm ci`. Vitest uses one isolated threads worker. Both forks and threads have intermittently timed out during worker startup on Windows; the underlying cause is not yet established. In Vitest 5.1.2 the startup deadline includes loading and setting up jsdom, before the test setup file and application test module run. Low available memory or slow dependency loading may contribute, but has not been proven to cause the timeout.
+
+If the local worker still fails to start, Docker Desktop provides a separate Linux test environment using the same lockfile and test suite. From the repository root:
+
+```powershell
+docker build --target build -t deploywatch-frontend-acceptance frontend
+docker run --rm --network none deploywatch-frontend-acceptance npm test
+```
+
+The build may need access to the configured image and package registries; the test container itself has networking disabled. This fallback does not verify that the native Windows test command is reliable.

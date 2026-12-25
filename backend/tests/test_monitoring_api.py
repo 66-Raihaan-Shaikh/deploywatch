@@ -238,3 +238,63 @@ async def test_allowlist_denial_does_not_probe(application, monkeypatch):
         service_id = await create(client)
         assert (await client.post(f"/api/v1/services/{service_id}/check")).status_code == 403
         assert (await client.get(f"/api/v1/services/{service_id}/checks")).json()["total"] == 0
+
+
+@pytest.mark.anyio
+async def test_bounded_timeseries_uses_individual_observations_and_preserves_gaps(application):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url="http://test") as client:
+        first = await create(client, "First")
+        second = await create(client, "Second")
+        now = datetime.now(timezone.utc) - timedelta(seconds=10)
+        with application.state.database.session_factory() as session:
+            for service_id, outcome, duration in [(first, "success", 10), (first, "failure", 30),
+                                                  (second, "success", 80), (second, "policy_blocked", 999)]:
+                session.add(MonitoringResult(service_id=service_id, checked_at=now, outcome=outcome,
+                                             response_time_ms=duration, trigger_type="manual", config_revision=1))
+            session.commit()
+        response = await client.get("/api/v1/monitoring/timeseries?hours=1")
+        assert response.status_code == 200
+        buckets = response.json()["buckets"]
+        assert len(buckets) == 48
+        measured = [bucket for bucket in buckets if bucket["average_response_time_ms"] is not None]
+        assert len(measured) == 1
+        assert buckets[-1]["average_response_time_ms"] == 40
+        assert measured[0]["average_response_time_ms"] == 40
+        assert measured[0]["policy_blocked_checks"] == 1
+        assert any(bucket["average_response_time_ms"] is None for bucket in buckets)
+        service_series = (await client.get(f"/api/v1/monitoring/timeseries?hours=1&service_id={first}")).json()
+        assert [bucket["average_response_time_ms"] for bucket in service_series["buckets"] if bucket["average_response_time_ms"] is not None] == [20]
+        assert (await client.get("/api/v1/monitoring/timeseries?hours=721")).status_code == 422
+        assert (await client.get("/api/v1/monitoring/timeseries?service_id=999999")).status_code == 404
+        recent = (await client.get("/api/v1/monitoring/recent?limit=2")).json()
+        assert len(recent) == 2 and recent[0]["service_name"] == "Second"
+        await client.patch(f"/api/v1/services/{first}", json={"expected_status_code": 204})
+        history = (await client.get(f"/api/v1/services/{first}/checks")).json()
+        assert all(item["config_revision"] == 1 and item["is_current_configuration"] is False for item in history["items"])
+
+
+@pytest.mark.anyio
+async def test_timeseries_boundaries_missing_latency_and_recent_limits(application):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=application), base_url="http://test") as client:
+        service_id = await create(client)
+        fixed_now = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        start = fixed_now + timedelta(seconds=1) - timedelta(hours=1)
+        records = [(start - timedelta(microseconds=1), "success", 999),
+                   (start, "success", 10),
+                   (start + timedelta(seconds=75) - timedelta(microseconds=1), "failure", None),
+                   (start + timedelta(seconds=75), "success", 30),
+                   (fixed_now + timedelta(seconds=1), "success", 999)]
+        with application.state.database.session_factory() as session:
+            for checked_at, outcome, duration in records:
+                session.add(MonitoringResult(service_id=service_id, checked_at=checked_at, outcome=outcome,
+                                             response_time_ms=duration, trigger_type="manual", config_revision=1))
+            session.commit()
+        with patch("app.api.v1.monitoring.datetime", wraps=datetime) as clock:
+            clock.now.return_value = fixed_now
+            buckets = (await client.get(f"/api/v1/monitoring/timeseries?hours=1&service_id={service_id}")).json()["buckets"]
+        assert (buckets[0]["successful_checks"], buckets[0]["failed_checks"], buckets[0]["average_response_time_ms"]) == (1, 1, 10)
+        assert (buckets[1]["successful_checks"], buckets[1]["average_response_time_ms"]) == (1, 30)
+        assert sum(bucket["successful_checks"] for bucket in buckets) == 2
+        assert (await client.get("/api/v1/monitoring/recent?limit=51")).status_code == 422
+        assert (await client.get("/api/v1/monitoring/timeseries?hours=0")).status_code == 422
+        assert (await client.get("/api/v1/monitoring/timeseries?service_id=0")).status_code == 422

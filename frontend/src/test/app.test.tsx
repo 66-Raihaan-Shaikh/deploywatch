@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { api, ApiError } from "../api/client";
 import type { Service, Summary } from "../types/api";
+import { Availability } from "../components/monitoring/Charts";
 
 const scheduler = { state: "disabled", monitoring_enabled: false, scheduler_enabled: false, scheduler_running: false, allowlist_configured: false, last_successful_cycle: null, last_error_category: null, in_flight_checks: 0, max_concurrent_checks: 4, poll_seconds: 5, retention_days: 30 };
 const service = (id: number): Service => ({ id, name: `Service ${id}`, target_url: `https://service${id}.example.com`, description: null, environment: id % 2 ? "production" : "staging", check_interval_seconds: 60, request_timeout_seconds: 10, expected_status_code: 200, is_active: true, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", monitoring_status: "unknown", monitoring_is_stale: null, latest_check_outcome: null, latest_check_is_current: null, last_checked_at: null, last_observed_at: null, last_response_time_ms: null, last_http_status_code: null, last_error_category: null });
@@ -19,7 +20,11 @@ function mockBackend(initial: Service[] = [], summaryOverride: Partial<Summary> 
     if (url.pathname.endsWith("/health/live")) return json({ status: "live" });
     if (url.pathname.endsWith("/health/ready")) return json({ status: "ready", database: "available" });
     if (url.pathname.endsWith("/monitoring/scheduler/status")) return json(scheduler);
+    if (url.pathname.endsWith("/monitoring/timeseries")) return json({ window_hours: Number(url.searchParams.get("hours")), buckets: [] });
+    if (url.pathname.endsWith("/monitoring/recent")) return json([]);
     if (url.pathname.endsWith("/monitoring/summary")) return json({ window_hours: 24, total_checks: 0, successful_checks: 0, failed_checks: 0, observed_uptime_percent: null, average_response_time_ms: null, latest_check: null, total_services: items.length, active_services: items.filter((s) => s.is_active).length, paused_services: 0, up_services: 0, down_services: 0, unknown_services: items.length, stale_services: 0, ...summaryOverride });
+    if (/\/services\/\d+\/summary$/.test(url.pathname)) return json({ window_hours: 24, total_checks: 0, successful_checks: 0, failed_checks: 0, observed_uptime_percent: null, average_response_time_ms: null, latest_check: null });
+    if (/\/services\/\d+\/checks$/.test(url.pathname)) return json({ items: [], total: 0, offset: 0, limit: 10 });
     if (url.pathname.endsWith("/services") && method === "GET") {
       const filtered = items.filter((item) => (!url.searchParams.get("environment") || item.environment === url.searchParams.get("environment")) && (!url.searchParams.get("is_active") || String(item.is_active) === url.searchParams.get("is_active")));
       const offset = Number(url.searchParams.get("offset") ?? 0), limit = Number(url.searchParams.get("limit") ?? 10);
@@ -58,6 +63,10 @@ function mockBackend(initial: Service[] = [], summaryOverride: Partial<Summary> 
 beforeEach(() => { window.history.pushState({}, "", "/"); });
 
 describe("API client", () => {
+  it.each([[403, "not approved"], [409, "paused or a check is already running"], [429, "rate limit"], [503, "unavailable"]] as const)("explains manual check error %s", async (status, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ detail: "private detail" }, status)));
+    await expect(api.check(1)).rejects.toThrow(message);
+  });
   it("uses same-origin requests and returns typed data", async () => {
     const { fetchMock } = mockBackend([service(1)]);
     expect((await api.service(1)).name).toBe("Service 1");
@@ -70,7 +79,45 @@ describe("API client", () => {
   });
 });
 
+it("distinguishes policy blocks, internal errors, failures and empty buckets", () => {
+  const base = { start: "2026-01-01T00:00:00Z", end: "2026-01-01T01:00:00Z", successful_checks: 0, failed_checks: 0, policy_blocked_checks: 0, internal_error_checks: 0, average_response_time_ms: null };
+  render(<Availability buckets={[{ ...base, policy_blocked_checks: 1 }, { ...base, start: "2026-01-01T01:00:00Z", internal_error_checks: 1 }, { ...base, start: "2026-01-01T02:00:00Z", failed_checks: 1 }, { ...base, start: "2026-01-01T03:00:00Z" }]} />);
+  expect(screen.getByText("Policy blocked")).toBeInTheDocument();
+  expect(screen.getByText("Internal error")).toBeInTheDocument();
+  expect(screen.getByText("No checks")).toBeInTheDocument();
+});
+
 describe("workspace", () => {
+  it.each(["success", "failure", "internal_error"] as const)("shows the completed %s result without treating it as an API error", async (outcome) => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
+    vi.spyOn(api, "check").mockResolvedValue({ id: 1, service_id: 1, checked_at: "2026-01-01T00:00:00Z", outcome, http_status_code: null, response_time_ms: null, error_category: null, error_description: null, trigger_type: "manual", config_revision: 1, is_current_configuration: true });
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    const button = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(await screen.findByText(`Check completed: ${outcome.replaceAll("_", " ")}.`)).toBeInTheDocument();
+    expect(api.check).toHaveBeenCalledTimes(1);
+  });
+  it.each([[403, "not approved"], [409, "already running"], [429, "rate limit"], [503, "unavailable"]] as const)("shows manual check API error %s", async (status, message) => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
+    vi.spyOn(api, "check").mockRejectedValue(new ApiError(message, status));
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    const button = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+  it("opens service details and changes the monitoring window", async () => {
+    const user = userEvent.setup(); const { fetchMock } = mockBackend([service(1)]); render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Service 1" }));
+    expect(await screen.findByText("Check history")).toBeInTheDocument();
+    expect(screen.getByText(/Outbound monitoring is disabled/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run check" })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Time window"), "6");
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("timeseries?hours=6&service_id=1"))).toBe(true));
+  });
   it("shows an explicit overview loading state", () => {
     vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });

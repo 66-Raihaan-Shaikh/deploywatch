@@ -15,6 +15,8 @@ class ResultResponse(BaseModel):
     error_category: str | None
     error_description: str | None
     trigger_type: Literal["manual", "scheduled"]
+    config_revision: int
+    is_current_configuration: bool | None = None
 
     @field_validator("checked_at")
     @classmethod
@@ -61,3 +63,22 @@ class SchedulerStatus(BaseModel):
     max_concurrent_checks: int
     poll_seconds: int
     retention_days: int
+
+
+class TimeBucket(BaseModel):
+    start: datetime
+    end: datetime
+    successful_checks: int
+    failed_checks: int
+    policy_blocked_checks: int
+    internal_error_checks: int
+    average_response_time_ms: float | None
+
+
+class TimeSeries(BaseModel):
+    window_hours: int
+    buckets: list[TimeBucket]
+
+
+class RecentResult(ResultResponse):
+    service_name: str

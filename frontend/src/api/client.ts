@@ -1,4 +1,4 @@
-import type { SchedulerStatus, Service, ServiceInput, ServiceList, Summary } from "../types/api";
+import type { CheckList, CheckResult, RecentResult, SchedulerStatus, Service, ServiceInput, ServiceList, ServiceSummary, Summary, TimeSeries } from "../types/api";
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number, public fields: Record<string, string> = {}) {
@@ -20,7 +20,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const fields: Record<string, string> = {};
-    let message = response.status === 503 ? "The API or database is unavailable. Please try again." :
+    let message = response.status === 503 ? "Monitoring, the API, or the database is unavailable. Check operator settings and try again." :
+      response.status === 403 ? "This hostname is not approved by the operator." :
+      response.status === 409 ? "The service is paused or a check is already running." :
+      response.status === 429 ? "Check capacity or rate limit reached. Please try again shortly." :
       response.status === 404 ? "This service could not be found." : "The request could not be completed. Please try again.";
     if (response.status === 422) {
       message = "Please review the highlighted fields.";
@@ -49,7 +52,12 @@ export const api = {
   live: (signal?: AbortSignal) => request<{ status: string }>("/health/live", { signal }),
   ready: (signal?: AbortSignal) => request<{ status: string; database: string }>("/health/ready", { signal }),
   scheduler: (signal?: AbortSignal) => request<SchedulerStatus>("/monitoring/scheduler/status", { signal }),
-  summary: (signal?: AbortSignal) => request<Summary>("/monitoring/summary", { signal }),
+  summary: (signal?: AbortSignal, hours = 24) => request<Summary>(`/monitoring/summary?hours=${hours}`, { signal }),
+  serviceSummary: (id: number, hours: number, signal?: AbortSignal) => request<ServiceSummary>(`/services/${id}/summary?hours=${hours}`, { signal }),
+  checks: (id: number, offset: number, limit: number, signal?: AbortSignal) => request<CheckList>(`/services/${id}/checks?limit=${limit}&offset=${offset}`, { signal }),
+  check: (id: number) => request<CheckResult>(`/services/${id}/check`, { method: "POST" }),
+  timeseries: (hours: number, serviceId?: number, signal?: AbortSignal) => request<TimeSeries>(`/monitoring/timeseries?hours=${hours}${serviceId ? `&service_id=${serviceId}` : ""}`, { signal }),
+  recent: (signal?: AbortSignal) => request<RecentResult[]>("/monitoring/recent?limit=10", { signal }),
   services: (params: URLSearchParams, signal?: AbortSignal) => request<ServiceList>(`/services?${params}`, { signal }),
   service: (id: number, signal?: AbortSignal) => request<Service>(`/services/${id}`, { signal }),
   createService: (data: ServiceInput) => request<Service>("/services", { method: "POST", body: JSON.stringify(data) }),

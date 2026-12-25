@@ -43,6 +43,18 @@ export interface Summary {
   unknown_services: number;
   stale_services: number;
 }
+export type Outcome = "success" | "failure" | "policy_blocked" | "internal_error";
+export interface CheckResult {
+  id: number; service_id: number; checked_at: string; outcome: Outcome;
+  http_status_code: number | null; response_time_ms: number | null;
+  error_category: string | null; error_description: string | null;
+  trigger_type: "manual" | "scheduled"; config_revision: number; is_current_configuration: boolean | null;
+}
+export interface CheckList { items: CheckResult[]; total: number; limit: number; offset: number }
+export interface ServiceSummary { window_hours: number; total_checks: number; successful_checks: number; failed_checks: number; observed_uptime_percent: number | null; average_response_time_ms: number | null; latest_check: CheckResult | null }
+export interface TimeBucket { start: string; end: string; successful_checks: number; failed_checks: number; policy_blocked_checks: number; internal_error_checks: number; average_response_time_ms: number | null }
+export interface TimeSeries { window_hours: number; buckets: TimeBucket[] }
+export interface RecentResult extends CheckResult { service_name: string }
 export interface SchedulerStatus {
   state: "disabled" | "running" | "degraded";
   monitoring_enabled: boolean;
