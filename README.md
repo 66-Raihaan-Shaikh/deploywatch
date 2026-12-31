@@ -234,6 +234,8 @@ The dashboard uses Recharts and manual data refresh; the connectivity indicator 
 
 ## Incidents and deployments
 
+Overview shows the actual count of open incidents, up to five open incidents, five recent recoveries and five recent deployments. These are current/recent records independent of the selected monitoring time window. Service details show the five latest deployments for that service. Deployment timing and outcome do not establish incident causation.
+
 An eligible current-configuration failed check opens an incident; later failures do not create duplicate open incidents. A successful current-configuration check resolves it. Policy blocks and internal errors do not imply downtime, and late results for an obsolete configuration do not change incidents. An open incident remains open through a configuration change or pause until a valid subsequent success. Incidents are not generated retrospectively from older checks.
 
 Use **Incidents** to inspect open and resolved records. Use **Deployments** to choose a service, enter a version or commit, environment, outcome and optional notes, then record it. Records are manual and do not trigger deployment or imply causation. The service selector currently shows the first 100 services. Both lists are paginated. Removing a service also removes its incidents and deployment records.

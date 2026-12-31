@@ -60,7 +60,16 @@ async def test_deployment_api_and_incident_listing(application):
         created = await client.post("/api/v1/deployments", json=payload)
         assert created.status_code == 201 and created.json()["version"] == "v1"
         assert (await client.get("/api/v1/deployments")).json()[0]["service_name"] == "Example"
+        assert len((await client.get(f"/api/v1/deployments?service_id={service_id}")).json()) == 1
+        assert (await client.get("/api/v1/deployments?service_id=999")).json() == []
+        application.state.monitoring._persist(result(service_id, "failure"))
+        overview = (await client.get("/api/v1/events/overview")).json()
+        assert overview["active_incidents"] == 1 and overview["open_incidents"][0]["service_name"] == "Example"
+        assert overview["recent_deployments"][0]["version"] == "v1"
+        application.state.monitoring._persist(result(service_id, "success"))
+        overview = (await client.get("/api/v1/events/overview")).json()
+        assert overview["active_incidents"] == 0 and len(overview["recent_recoveries"]) == 1
         assert (await client.post("/api/v1/deployments", json={**payload, "service_id": 999})).status_code == 404
         assert (await client.post("/api/v1/deployments", json={**payload, "version": " "})).status_code == 422
         assert (await client.get("/api/v1/incidents?limit=101")).status_code == 422
-        assert (await client.get("/api/v1/incidents")).json() == []
+        assert len((await client.get("/api/v1/incidents")).json()) == 1

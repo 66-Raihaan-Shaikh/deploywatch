@@ -2,6 +2,7 @@ export type Environment = "production" | "staging" | "development" | "other";
 export interface Incident { id: number; service_id: number; service_name: string; started_at: string; resolved_at: string | null; failure_reason: string | null; config_revision: number }
 export interface DeploymentInput { service_id: number; version: string; environment: Environment; outcome: "success" | "failure" | "in_progress"; notes: string | null }
 export interface Deployment extends DeploymentInput { id: number; service_name: string; created_at: string }
+export interface EventOverview { active_incidents: number; open_incidents: Incident[]; recent_recoveries: Incident[]; recent_deployments: Deployment[] }
 export type MonitoringStatus = "unknown" | "up" | "down" | "paused";
 
 export interface ServiceInput {

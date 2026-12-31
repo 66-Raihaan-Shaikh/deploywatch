@@ -99,6 +99,19 @@ it("distinguishes policy blocks, internal errors, failures and empty buckets", (
 });
 
 describe("workspace", () => {
+  it("shows incident alerts, recoveries, and recorded deployments on the overview", async () => {
+    mockBackend([service(1)]);
+    vi.spyOn(api, "eventOverview").mockResolvedValue({
+      active_incidents: 1,
+      open_incidents: [{ id: 1, service_id: 1, service_name: "Service 1", started_at: "2026-01-01T00:00:00Z", resolved_at: null, failure_reason: "Connection failed", config_revision: 1 }],
+      recent_recoveries: [{ id: 2, service_id: 1, service_name: "Service 1", started_at: "2026-01-01T00:00:00Z", resolved_at: "2026-01-01T01:00:00Z", failure_reason: "Timeout", config_revision: 1 }],
+      recent_deployments: [{ id: 1, service_id: 1, service_name: "Service 1", version: "v2", environment: "staging", outcome: "failure", notes: null, created_at: "2026-01-01T00:00:00Z" }],
+    });
+    render(<App />);
+    expect(await screen.findByText(/Open · .*Connection failed/)).toBeInTheDocument();
+    expect(screen.getByText(/Resolved ·/)).toBeInTheDocument();
+    expect(screen.getByText(/v2 · staging · failure/)).toBeInTheDocument();
+  });
   it("labels disabled monitoring and stale observations with distinct accessible messages", async () => {
     mockBackend([{ ...service(1), monitoring_status: "up", monitoring_is_stale: true }]);
     window.history.pushState({}, "", "/services/1"); render(<App />);

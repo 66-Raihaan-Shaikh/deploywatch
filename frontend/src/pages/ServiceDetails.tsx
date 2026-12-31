@@ -6,7 +6,7 @@ import { Availability, ResponseChart, WindowSelect } from "../components/monitor
 import { ServiceForm } from "../components/services/ServiceForm";
 import { formatDate, StatusBadge } from "../components/ui/StatusBadge";
 import { useOperations } from "../hooks/operations";
-import type { CheckList, Service, ServiceSummary, TimeSeries } from "../types/api";
+import type { CheckList, Deployment, Service, ServiceSummary, TimeSeries } from "../types/api";
 
 const PAGE_SIZE = 10;
 
@@ -16,6 +16,8 @@ export function ServiceDetails() {
   const [summary, setSummary] = useState<ServiceSummary | null>(null);
   const [history, setHistory] = useState<CheckList | null>(null);
   const [series, setSeries] = useState<TimeSeries | null>(null);
+  const [deployments, setDeployments] = useState<Deployment[] | null>(null);
+  const [deploymentError, setDeploymentError] = useState(false);
   const [hours, setHours] = useState(24);
   const [offset, setOffset] = useState(0);
   const [version, setVersion] = useState(0);
@@ -36,6 +38,12 @@ export function ServiceDetails() {
   function reload() { setVersion((value) => value + 1); }
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (cooldownTimer.current !== null) window.clearTimeout(cooldownTimer.current); }; }, []);
   useEffect(() => { setCooldown(false); setNotice(""); setService(null); if (cooldownTimer.current !== null) { window.clearTimeout(cooldownTimer.current); cooldownTimer.current = null; } }, [id]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setDeployments(null); setDeploymentError(false);
+    if (Number.isSafeInteger(id) && id > 0) api.serviceDeployments(id, controller.signal).then(setDeployments).catch(() => { if (!controller.signal.aborted) setDeploymentError(true); });
+    return () => controller.abort();
+  }, [id, version]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -81,6 +89,9 @@ export function ServiceDetails() {
       {service.monitoring_is_stale && <div className="monitoring-warning" role="status"><strong>Stale observation.</strong> Last-known state: {service.monitoring_status === "up" ? "operational" : "down"}. This observation does not confirm current availability.</div>}
       {!service.is_active && <div className="monitoring-info" role="status"><strong>This service is paused.</strong> Resume it before running a check.</div>}
       <div className="details-grid"><section className="panel detail-panel"><h2>Configuration</h2><dl><div><dt>Environment</dt><dd>{service.environment}</dd></div><div><dt>Description</dt><dd>{service.description || "—"}</dd></div><div><dt>Interval</dt><dd>{service.check_interval_seconds} seconds</dd></div><div><dt>Timeout</dt><dd>{service.request_timeout_seconds} seconds</dd></div><div><dt>Expected HTTP status</dt><dd>{service.expected_status_code}</dd></div><div><dt>Last checked</dt><dd>{formatDate(service.last_checked_at)}</dd></div></dl></section><section className="panel detail-panel"><h2>Observed checks</h2><p>Historical checks include earlier configurations; uptime is sampled, not continuous.</p><dl><div><dt>Observed uptime</dt><dd>{summary?.observed_uptime_percent == null ? "—" : `${summary.observed_uptime_percent.toFixed(1)}%`}</dd></div><div><dt>Average response</dt><dd>{summary?.average_response_time_ms == null ? "—" : `${summary.average_response_time_ms.toFixed(1)} ms`}</dd></div><div><dt>Completed checks</dt><dd>{summary?.total_checks ?? "—"}</dd></div><div><dt>Successful / failed</dt><dd>{summary ? `${summary.successful_checks} / ${summary.failed_checks}` : "—"}</dd></div></dl></section></div>
+      <section className="panel history-panel"><div className="panel-heading"><div><h2>Recent deployments</h2><p>Manual records for this service; timing does not imply cause.</p></div><Link className="text-link" to="/deployments">All deployments</Link></div>
+        {deploymentError ? <div className="state-message" role="alert">Deployments could not be loaded.</div> : !deployments ? <div className="state-message" role="status">Loading deployments…</div> : !deployments.length ? <div className="state-message">No deployments recorded for this service.</div> : <ul className="recent-list">{deployments.map(item => <li key={item.id}><strong>{item.version}</strong><span>{item.environment} · {item.outcome.replace("_", " ")} · {formatDate(item.created_at)}{item.notes ? ` · ${item.notes}` : ""}</span></li>)}</ul>}
+      </section>
       <div className="detail-window"><WindowSelect value={hours} onChange={setHours} /></div>
       {series && <div className="monitoring-stack"><ResponseChart buckets={series.buckets} /><Availability buckets={series.buckets} /></div>}
       <section className="panel history-panel"><div className="panel-heading"><div><h2>Check history</h2><p>Newest first · all retained history, independent of selected window</p></div></div>{!history?.items.length ? <div className="state-message">No monitoring history yet.</div> : <><p className="table-hint">Scroll horizontally to view all history columns.</p><div className="table-scroll" tabIndex={0} role="region" aria-label="Check history, scroll horizontally for more columns"><table className="service-table"><thead><tr><th>CHECKED</th><th>OUTCOME</th><th>HTTP</th><th>RESPONSE</th><th>TRIGGER</th><th>CATEGORY</th><th>CONFIGURATION</th></tr></thead><tbody>{history.items.map((item) => <tr key={item.id}><td>{formatDate(item.checked_at)}</td><td>{item.outcome.replaceAll("_", " ")}</td><td>{item.http_status_code ?? "—"}</td><td>{item.response_time_ms == null ? "—" : `${item.response_time_ms.toFixed(1)} ms`}</td><td>{item.trigger_type}</td><td>{item.error_category ?? "—"}</td><td>{item.is_current_configuration ? "Current" : "Previous"} · rev {item.config_revision}</td></tr>)}</tbody></table></div></>}<div className="table-footer"><span>{history?.total ?? 0} checks</span><div className="pagination"><button className="button subtle" disabled={!offset || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</button><button className="button subtle" disabled={!history || offset + PAGE_SIZE >= history.total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</button></div></div></section>

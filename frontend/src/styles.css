@@ -10,3 +10,24 @@
 .recent-list .text-link{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 .monitoring-warning{padding:14px 16px;margin-bottom:18px;border:1px solid #a16207;border-radius:8px;background:#33270f;color:#fde68a}
 .monitoring-info{padding:14px 16px;margin-bottom:18px;border:1px solid #38516b;border-radius:8px;background:#17283b;color:#d4e5f5;font-size:12px;line-height:1.5}.monitoring-info a{color:#a7e6ff;text-decoration:underline}.monitoring-warning{font-size:12px;line-height:1.5}.service-detail-heading .button.primary:disabled,.service-detail-heading .button.primary:disabled:hover{background:#29384a;border-color:#405268;color:#bdcbd9;opacity:1}
+
+/* Operational records share the existing panel and table language. */
+.event-overview{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.event-overview .state-message,.event-panel .state-message{min-height:100px}
+.event-overview .insight-row{margin-bottom:2px}
+.event-overview .recent-list li{align-items:baseline;line-height:1.5}
+.event-panel .event-notes{min-width:200px;max-width:360px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.event-panel .error-banner{margin:0 22px 16px}
+.event-panel .form-body{padding-top:8px;max-width:920px}
+.event-panel .form-body textarea{min-height:80px}
+.service-details strong,.inventory-name strong{overflow-wrap:anywhere}
+.button:disabled:hover{filter:none}
+@media(max-width:1050px){.event-overview{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){
+  .event-overview{grid-template-columns:1fr}
+  .event-overview .recent-list li{align-items:flex-start}
+  .event-panel .error-banner{margin:0 16px 16px}
+  .event-panel .form-body{padding:8px 16px 20px}
+  .table-footer{flex-wrap:wrap}
+  .icon-button{min-width:40px;min-height:40px}
+}

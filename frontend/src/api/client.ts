@@ -1,5 +1,5 @@
 import type { CheckList, CheckResult, RecentResult, SchedulerStatus, Service, ServiceInput, ServiceList, ServiceSummary, Summary, TimeSeries } from "../types/api";
-import type { Deployment, DeploymentInput, Incident } from "../types/api";
+import type { Deployment, DeploymentInput, EventOverview, Incident } from "../types/api";
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number, public fields: Record<string, string> = {}) {
@@ -50,6 +50,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  eventOverview: (signal?: AbortSignal) => request<EventOverview>("/events/overview", { signal }),
+  serviceDeployments: (id: number, signal?: AbortSignal) => request<Deployment[]>(`/deployments?limit=5&service_id=${id}`, { signal }),
   incidents: (offset: number, signal?: AbortSignal) => request<Incident[]>(`/incidents?limit=50&offset=${offset}`, { signal }),
   deployments: (offset: number, signal?: AbortSignal) => request<Deployment[]>(`/deployments?limit=50&offset=${offset}`, { signal }),
   createDeployment: (data: DeploymentInput) => request<Deployment>("/deployments", { method: "POST", body: JSON.stringify(data) }),
