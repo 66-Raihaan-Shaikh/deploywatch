@@ -20,6 +20,8 @@
 .event-panel .error-banner{margin:0 22px 16px}
 .event-panel .form-body{padding-top:8px;max-width:920px}
 .event-panel .form-body textarea{min-height:80px}
+.demo-banner{background:#193239;border-bottom:1px solid #2e655f;color:#dbf5ee;padding:12px 32px;font-size:12px;line-height:1.5}.demo-banner a{color:#8cf2e1;text-decoration:underline}@media(max-width:760px){.demo-banner{padding:12px 16px}}
+.demo-fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:17px}
 .service-details strong,.inventory-name strong{overflow-wrap:anywhere}
 .button:disabled:hover{filter:none}
 @media(max-width:1050px){.event-overview{grid-template-columns:1fr 1fr}}

@@ -22,7 +22,7 @@ export function Shell() {
     window.addEventListener("keydown", onKeyDown);
     return () => { window.removeEventListener("keydown", onKeyDown); menuButton.current?.focus(); };
   }, [open]);
-  const { live, ready, scheduler } = useOperations();
+  const { live, ready, scheduler, demo } = useOperations();
   const apiLabel = live === "checking" ? "Checking API" : live === "available" ? "API connected" : "API unavailable";
   const schedulerLabel = !scheduler ? "Scheduler unavailable" : scheduler.state === "running" ? "Scheduler running" : scheduler.state === "degraded" ? "Scheduler degraded" : "Scheduler disabled";
   return <div className="workspace">
@@ -33,10 +33,11 @@ export function Shell() {
       <nav aria-label="Primary navigation" className="navigation">
         {links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}><Icon size={18} /><span>{label}</span></NavLink>)}
       </nav>
-      <div className="sidebar-bottom"><div className="sidebar-note"><ShieldCheck size={17} /><div><strong>Local workspace</strong><span>Operator-controlled monitoring</span></div></div><NavLink to="/settings" className="sidebar-help" onClick={() => setOpen(false)}><Settings size={16} /> Workspace settings <ChevronRight size={14} /></NavLink></div>
+      <div className="sidebar-bottom"><div className="sidebar-note"><ShieldCheck size={17} /><div><strong>{demo ? "Demo workspace" : "Local workspace"}</strong><span>Operator-controlled monitoring</span></div></div><NavLink to="/settings" className="sidebar-help" onClick={() => setOpen(false)}><Settings size={16} /> Workspace settings <ChevronRight size={14} /></NavLink></div>
     </aside>
     {open && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} />}
     <div className="workspace-main"><header className="topbar"><div className="topbar-left"><button ref={menuButton} className="icon-button menu-button" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={20} /></button><span className="breadcrumb">WORKSPACE <ChevronRight size={13} /> <strong>Operations</strong></span></div><div className="topbar-status" aria-live="polite"><span className={`connection-label ${live}`}><i />{apiLabel}</span><span className="top-divider" /><span className={`scheduler-label ${scheduler?.state ?? "unknown"}`}><i />{schedulerLabel}</span></div></header>
+      {demo && <div className="demo-banner" role="status"><strong>Read-only demonstration.</strong> All displayed records are synthetic; monitoring execution is disabled. <a href="https://github.com/66-Raihaan-Shaikh/deploywatch/releases/tag/v0.1.0">Run the interactive local release</a>.</div>}
       {live === "available" && ready === "unavailable" && <div className="global-warning" role="status">The API is reachable, but the database is unavailable. Some data may not load.</div>}
       <main id="main-content" className="content" tabIndex={-1}><Outlet /></main>
     </div>

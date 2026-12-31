@@ -36,6 +36,8 @@ Application-level destination checks are not network isolation: Docker's default
 
 ## Frontend and deployment
 
+The optional cloud demo is a separate image serving the React build from FastAPI. When explicitly enabled, demo mode rejects non-read HTTP methods, refuses enabled monitoring/scheduling or an allowlist, bounds per-process request concurrency and database connections, and shows a synthetic-data notice. A guarded demo-only initializer checks that the target database is empty before migrations and uses a marker to make seeding idempotent. The local Compose deployment retains its interactive behavior. See [demo deployment](deployment-demo.md); hosting isolation and public acceptance must be verified on the provider.
+
 Migration `20261231_0005` adds incidents and manually recorded deployments. Eligible current-revision failures create one open incident per service, protected by a partial unique index; a later eligible success resolves it. Blocked, internal and obsolete-revision results never transition incidents. The service row is locked during persistence and transitions share the result transaction. Existing history does not generate incidents retroactively. Deleting a service cascades to incidents and deployments. An open incident persists through pauses or configuration edits until a valid success. Deployment records do not perform deployments or prove causation.
 
 `GET /api/v1/events/overview` returns the active incident count and bounded recent open incidents, recoveries and deployments. `GET /api/v1/deployments` supports a service filter. These records feed the Overview and service details independently of the monitoring chart time window.

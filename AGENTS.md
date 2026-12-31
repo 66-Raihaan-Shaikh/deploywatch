@@ -25,7 +25,7 @@ DeployWatch is an application deployment and health-monitoring platform for engi
 ## Security and configuration
 
 - Never commit secrets, credentials, private keys, `.env`, or generated local databases.
-- Keep the unauthenticated API bound to loopback. Do not enable outbound monitoring or scheduling without operator approval, modify the allowlist without authorization, or delete database volumes or user data.
+- Keep the interactive unauthenticated API bound to loopback. The separately configured public demo must remain server-enforced read-only with synthetic data and monitoring disabled. Do not enable outbound monitoring or scheduling without operator approval, modify the allowlist without authorization, or delete database volumes or user data.
 - Read configuration from environment variables. Maintain `.env.example` with placeholders only.
 - Validate externally supplied data before persistence. Use parameterized ORM or SQLAlchemy expressions; do not construct SQL from input.
 - Health and error responses must be safe for public operational use.

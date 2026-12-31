@@ -10,6 +10,8 @@ class Database:
         engine_options: dict[str, object] = {"pool_pre_ping": True}
         if database_url.startswith("sqlite"):
             engine_options["connect_args"] = {"check_same_thread": False}
+        else:
+            engine_options.update(pool_size=5, max_overflow=0, pool_timeout=10)
         self.engine: Engine = create_engine(database_url, **engine_options)
         self.session_factory = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)
 

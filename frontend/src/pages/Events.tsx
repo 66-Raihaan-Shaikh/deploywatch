@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { useOperations } from "../hooks/operations";
 import type { Deployment, DeploymentInput, Environment, Incident, Service } from "../types/api";
 
 const date = (value: string) => new Date(value).toLocaleString();
@@ -33,6 +34,7 @@ export function Incidents() {
 }
 
 export function Deployments() {
+  const { demo } = useOperations();
   const [items, setItems] = useState<Deployment[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [offset, setOffset] = useState(0);
@@ -68,6 +70,7 @@ export function Deployments() {
     {error && <div className="error-banner" role="alert">{error}</div>}{notice && <div className="notice" role="status">{notice}</div>}
     <section className="panel event-panel"><div className="panel-heading"><div><h2>Record deployment</h2><p>Records are entered manually and do not perform a deployment.</p></div></div>
       <form className="form-body" onSubmit={event => void submit(event)}>
+        <fieldset disabled={demo} className="demo-fieldset">
         <div className="form-grid"><label className="field">Service<select required value={form.service_id || ""} onChange={e => setForm({...form, service_id: Number(e.target.value)})}><option value="">Select a service</option>{services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label className="field">Version or commit<input required maxLength={200} value={form.version} onChange={e => setForm({...form, version: e.target.value})} /></label>
         <label className="field">Environment<select value={form.environment} onChange={e => setForm({...form, environment: e.target.value as Environment})}>{["production", "staging", "development", "other"].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
@@ -76,6 +79,7 @@ export function Deployments() {
         <div><button className="button primary" disabled={busy || loading || !services.length || !form.version.trim() || !form.service_id}>{busy ? "Recording…" : "Record deployment"}</button></div>
         {!loading && !services.length && <p className="muted">Add a service before recording a deployment.</p>}
         {services.length === 100 && <p className="muted">The selector shows the first 100 services.</p>}
+        </fieldset>
       </form>
     </section>
     <section className="panel history-panel event-panel"><div className="panel-heading"><div><h2>Deployment history</h2><p>Manual records, newest first. Deployment timing does not imply incident causation.</p></div></div>

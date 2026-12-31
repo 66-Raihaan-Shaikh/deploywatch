@@ -99,6 +99,14 @@ it("distinguishes policy blocks, internal errors, failures and empty buckets", (
 });
 
 describe("workspace", () => {
+  it("labels demo data and disables service mutations", async () => {
+    mockBackend([service(1)]);
+    vi.spyOn(api, "demo").mockResolvedValue({ demo_mode: true });
+    window.history.pushState({}, "", "/services"); render(<App />);
+    expect(await screen.findByText(/All displayed records are synthetic/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add service" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Edit Service 1" })).toBeDisabled();
+  });
   it("shows incident alerts, recoveries, and recorded deployments on the overview", async () => {
     mockBackend([service(1)]);
     vi.spyOn(api, "eventOverview").mockResolvedValue({

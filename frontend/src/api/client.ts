@@ -50,6 +50,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  demo: (signal?: AbortSignal) => request<{ demo_mode: boolean }>("/demo", { signal }),
   eventOverview: (signal?: AbortSignal) => request<EventOverview>("/events/overview", { signal }),
   serviceDeployments: (id: number, signal?: AbortSignal) => request<Deployment[]>(`/deployments?limit=5&service_id=${id}`, { signal }),
   incidents: (offset: number, signal?: AbortSignal) => request<Incident[]>(`/incidents?limit=50&offset=${offset}`, { signal }),

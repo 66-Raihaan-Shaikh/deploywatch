@@ -22,6 +22,8 @@ Python 3.12, FastAPI, SQLAlchemy, Alembic, HTTPX and PostgreSQL 16; React, TypeS
 
 ## Architecture
 
+For the separate read-only synthetic cloud demonstration, see [cloud demo deployment](docs/deployment-demo.md). The interactive local application remains the default.
+
 - `backend/`: FastAPI API, SQLAlchemy models, Alembic migrations, and pytest suite.
 - `frontend/`: React + TypeScript + Vite application with a responsive dark UI.
 - PostgreSQL stores application data. The readiness endpoint checks its connectivity.
