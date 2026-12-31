@@ -11,6 +11,7 @@ DeployWatch is an application deployment and health-monitoring platform for engi
 - PostgreSQL 16 is the production database. Tests use an isolated SQLite database only where SQL compatibility permits.
 - Docker Compose orchestrates PostgreSQL, the API, and the frontend. The frontend reverse-proxies `/api` to the backend in containers.
 - Scheduled monitoring is disabled by default, requires the outbound enable flag and operator allowlist, and supports one worker and one replica. Manual and scheduled checks share the same security and concurrency controls.
+- Eligible current-configuration failures create basic incidents; subsequent eligible successes resolve them. Deployment records are manual and do not execute releases or establish causation.
 - API routes are versioned beneath `/api/v1`. Keep route handlers thin; place settings and database wiring in their respective modules.
 
 ## Coding standards
@@ -24,6 +25,7 @@ DeployWatch is an application deployment and health-monitoring platform for engi
 ## Security and configuration
 
 - Never commit secrets, credentials, private keys, `.env`, or generated local databases.
+- Keep the unauthenticated API bound to loopback. Do not enable outbound monitoring or scheduling without operator approval, modify the allowlist without authorization, or delete database volumes or user data.
 - Read configuration from environment variables. Maintain `.env.example` with placeholders only.
 - Validate externally supplied data before persistence. Use parameterized ORM or SQLAlchemy expressions; do not construct SQL from input.
 - Health and error responses must be safe for public operational use.
@@ -40,7 +42,13 @@ DeployWatch is an application deployment and health-monitoring platform for engi
 ```powershell
 Set-Location backend; ..\.venv\Scripts\python.exe -m pytest -q
 Set-Location backend; alembic upgrade head
-Set-Location frontend; npm run build
+Set-Location frontend
+npm run build
+npm test
+Set-Location ..
 docker compose config
 docker compose up --build
+# If native Windows Vitest worker startup fails, from the repository root:
+docker build --target build -t deploywatch-frontend-acceptance frontend
+docker run --rm --network none deploywatch-frontend-acceptance npm test
 ```

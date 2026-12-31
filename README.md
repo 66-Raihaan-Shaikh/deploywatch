@@ -1,6 +1,24 @@
 # DeployWatch
 
+**A local operations workspace for monitoring HTTP services and recording deployments.**
+
 DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, basic automatic incidents, manually recorded deployments, health endpoints, a responsive operations workspace, and local container tooling. It is a local-development MVP, not a production-ready service.
+
+## Problem and solution
+
+Service owners need a clear way to see whether an endpoint responds as expected, investigate failures and place release records alongside monitoring history. DeployWatch brings service configuration, sampled HTTP observations, basic incident tracking and manual deployment records into one local workspace. It does not infer that a deployment caused an incident.
+
+## Core features
+
+- Service registration, configuration, pause/resume and deletion.
+- Opt-in manual and scheduled checks with persisted results, sampled availability and response-time charts.
+- Automatic basic incidents for eligible failures and recoveries; policy blocks and internal errors do not count as target downtime.
+- Manual deployment records, service-specific release history and recent activity.
+- Read-only operational settings, scheduler status and API/database health.
+
+## Technology
+
+Python 3.12, FastAPI, SQLAlchemy, Alembic, HTTPX and PostgreSQL 16; React, TypeScript, Vite, Recharts and Nginx; Docker Compose, Pytest, Vitest and GitHub Actions.
 
 ## Architecture
 
@@ -24,7 +42,7 @@ See [architecture decisions](docs/architecture.md) for details.
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set `DATABASE_URL` in `.env` if your local PostgreSQL settings differ. Do not commit `.env`.
+Before first startup, edit `.env`: replace the example `POSTGRES_PASSWORD` with a unique local password and set the matching password in `DATABASE_URL`. The URL must use the Compose host `db`; percent-encode any characters that require URL encoding. Keep the database name and user consistent. Do not commit `.env`. If a database volume already exists, changing these values does not change that database's credentials.
 
 ## Run with Docker (recommended)
 
@@ -34,6 +52,7 @@ docker compose up --build
 ```
 
 Open `http://localhost:5173`. The API is available at `http://localhost:8000` directly, and through the frontend at `/api`.
+Swagger documentation is available at `http://localhost:8000/docs`.
 The published ports bind to loopback for local development.
 The backend container applies the included Alembic migration before starting.
 
@@ -109,7 +128,7 @@ Invoke-WebRequest -Method Delete -Uri "http://localhost:8000/api/v1/services/$($
 
 Names are trimmed and must be 1–100 characters; descriptions are optional and at most 500 characters. Environment is `production`, `staging`, `development`, or `other`. Intervals are 30–3600 seconds, timeout is 1–30 seconds and shorter than the interval, and expected status is 100–599. PATCH accepts `null` only for description. Responses include UTC timestamps and the current monitoring status.
 
-Targets must be HTTP or HTTPS URLs without credentials. Literal non-public, loopback, link-local, reserved, multicast and metadata IPs are rejected, as are localhost and ambiguous hosts. Registration does not resolve DNS or make requests. This validation alone does not prevent SSRF: future monitoring must validate DNS and IPs at connection time, prevent DNS rebinding, restrict redirects, and enforce outbound network controls.
+Targets must be HTTP or HTTPS URLs without credentials. Literal non-public, loopback, link-local, reserved, multicast and metadata IPs are rejected, as are localhost and ambiguous hosts. Registration does not resolve DNS or make requests. Registration validation alone does not prevent SSRF: the monitoring transport also validates DNS answers and pins connections to a validated IP, while retaining TLS hostname verification and disabling redirects. Network-level egress enforcement remains necessary and has not been verified.
 
 ## Database migrations
 
@@ -126,6 +145,10 @@ alembic revision --autogenerate -m "describe change"
 ```
 
 ## Testing and verification
+
+Task 08 reported **99 backend tests** and **33 frontend tests** passing (the frontend suite ran in a network-isolated Linux container), plus a successful TypeScript/production build and Compose configuration validation. PostgreSQL migration `20261231_0005` was applied and the three containers were healthy. These are recorded results, not a new test run.
+
+The project owner reported a real Example Website manual-monitoring session with 11 checks: 9 successful and 2 failed, 81.8% sampled observed uptime and 357.1 ms average response time in the selected window. These are historical observations, not guaranteed current values or continuous uptime. The owner also confirmed a manually recorded deployment and persistence after refresh. Incident transitions and scheduler behavior have automated coverage; live end-to-end scheduled monitoring was not verified in the final integrated session.
 
 Backend tests use an isolated SQLite configuration and do not require PostgreSQL:
 
@@ -261,3 +284,7 @@ docker run --rm --network none deploywatch-frontend-acceptance npm test
 ```
 
 The build may need access to the configured image and package registries; the test container itself has networking disabled. This fallback does not verify that the native Windows test command is reliable.
+
+## Codex and submission
+
+The project owner directed Codex in repository inspection, implementation, migrations, security-oriented transport testing, UI development, regression checks and documentation. The owner reviewed results, resolved environment blockers and performed real-data acceptance. See [submission notes and demo script](docs/submission.md) and [screenshot instructions](docs/screenshots/README.md). No license has been selected.
