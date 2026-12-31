@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -14,6 +14,7 @@ function mockBackend(initial: Service[] = [], summaryOverride: Partial<Summary> 
   let items = [...initial];
   let rejectCreate = false;
   let rejectDelete = false;
+  let deployments: Array<Record<string, unknown>> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = init?.method ?? "GET";
@@ -22,6 +23,16 @@ function mockBackend(initial: Service[] = [], summaryOverride: Partial<Summary> 
     if (url.pathname.endsWith("/monitoring/scheduler/status")) return json(scheduler);
     if (url.pathname.endsWith("/monitoring/timeseries")) return json({ window_hours: Number(url.searchParams.get("hours")), buckets: [] });
     if (url.pathname.endsWith("/monitoring/recent")) return json([]);
+    if (url.pathname.endsWith("/incidents")) return json([]);
+    if (url.pathname.endsWith("/deployments")) {
+      if (method === "POST") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const record = { ...body, id: 1, service_name: "Service 1", created_at: "2026-01-01T00:00:00Z" };
+        deployments = [record, ...deployments];
+        return json(record, 201);
+      }
+      return json(deployments);
+    }
     if (url.pathname.endsWith("/monitoring/summary")) return json({ window_hours: 24, total_checks: 0, successful_checks: 0, failed_checks: 0, observed_uptime_percent: null, average_response_time_ms: null, latest_check: null, total_services: items.length, active_services: items.filter((s) => s.is_active).length, paused_services: 0, up_services: 0, down_services: 0, unknown_services: items.length, stale_services: 0, ...summaryOverride });
     if (/\/services\/\d+\/summary$/.test(url.pathname)) return json({ window_hours: 24, total_checks: 0, successful_checks: 0, failed_checks: 0, observed_uptime_percent: null, average_response_time_ms: null, latest_check: null });
     if (/\/services\/\d+\/checks$/.test(url.pathname)) return json({ items: [], total: 0, offset: 0, limit: 10 });
@@ -88,6 +99,64 @@ it("distinguishes policy blocks, internal errors, failures and empty buckets", (
 });
 
 describe("workspace", () => {
+  it("labels disabled monitoring and stale observations with distinct accessible messages", async () => {
+    mockBackend([{ ...service(1), monitoring_status: "up", monitoring_is_stale: true }]);
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    const info = await screen.findByText(/Outbound monitoring is disabled/);
+    expect(info.closest(".monitoring-info")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View monitoring settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByText(/Last-known state:/).closest(".monitoring-warning")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run check" })).toBeDisabled();
+  });
+  it("prevents duplicate checks and reports a status mismatch", async () => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
+    let complete!: (value: Awaited<ReturnType<typeof api.check>>) => void;
+    const check = vi.spyOn(api, "check").mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    const button = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Running check…" })).toBeDisabled();
+    expect(check).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    await act(async () => complete({ id: 1, service_id: 1, checked_at: "2026-01-01T00:00:00Z", outcome: "failure", http_status_code: 201, response_time_ms: 10, error_category: "unexpected_status", error_description: null, trigger_type: "manual", config_revision: 1, is_current_configuration: true }));
+    expect(screen.getByText(/Received HTTP 201; it did not match the expected status used for this check/)).toHaveClass("error-banner");
+    expect(screen.getByRole("button", { name: "Please wait…" })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByRole("button", { name: "Run check" })).toBeEnabled();
+    vi.useRealTimers();
+  });
+  it("shows paused services cannot be checked", async () => {
+    mockBackend([{ ...service(1), is_active: false, monitoring_status: "paused" }]);
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    expect(await screen.findByText(/This service is paused/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run check" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
+  });
+  it.each(["policy_blocked", "internal_error"] as const)("shows %s as a warning rather than downtime", async (outcome) => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
+    vi.spyOn(api, "check").mockResolvedValue({ id: 1, service_id: 1, checked_at: "2026-01-01T00:00:00Z", outcome, http_status_code: null, response_time_ms: null, error_category: null, error_description: null, trigger_type: "manual", config_revision: 1, is_current_configuration: true });
+    window.history.pushState({}, "", "/services/1"); render(<App />);
+    const button = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(await screen.findByText((text) => text.startsWith(`Check completed: ${outcome.replaceAll("_", " ")}.`))).toHaveClass("monitoring-warning");
+  });
+  it("cleans up the cooldown timer on navigation", async () => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
+    vi.spyOn(api, "check").mockResolvedValue({ id: 1, service_id: 1, checked_at: "2026-01-01T00:00:00Z", outcome: "success", http_status_code: 200, response_time_ms: 10, error_category: null, error_description: null, trigger_type: "manual", config_revision: 1, is_current_configuration: true });
+    const clearTimer = vi.spyOn(window, "clearTimeout");
+    window.history.pushState({}, "", "/services/1"); const view = render(<App />);
+    const button = await screen.findByRole("button", { name: "Run check" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByRole("button", { name: "Please wait…" });
+    act(() => view.unmount());
+    expect(clearTimer).toHaveBeenCalled();
+  });
   it.each(["success", "failure", "internal_error"] as const)("shows the completed %s result without treating it as an API error", async (outcome) => {
     const user = userEvent.setup(); mockBackend([service(1)]);
     vi.spyOn(api, "scheduler").mockResolvedValue({ ...scheduler, state: "running", monitoring_enabled: true });
@@ -96,7 +165,7 @@ describe("workspace", () => {
     const button = await screen.findByRole("button", { name: "Run check" });
     await waitFor(() => expect(button).toBeEnabled());
     await user.click(button);
-    expect(await screen.findByText(`Check completed: ${outcome.replaceAll("_", " ")}.`)).toBeInTheDocument();
+    expect(await screen.findByText((text) => text.startsWith(`Check completed: ${outcome.replaceAll("_", " ")}.`))).toBeInTheDocument();
     expect(api.check).toHaveBeenCalledTimes(1);
   });
   it.each([[403, "not approved"], [409, "already running"], [429, "rate limit"], [503, "unavailable"]] as const)("shows manual check API error %s", async (status, message) => {
@@ -108,6 +177,7 @@ describe("workspace", () => {
     await waitFor(() => expect(button).toBeEnabled());
     await user.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("button", { name: "Run check" })).toBeEnabled();
   });
   it("opens service details and changes the monitoring window", async () => {
     const user = userEvent.setup(); const { fetchMock } = mockBackend([service(1)]); render(<App />);
@@ -208,11 +278,21 @@ describe("workspace", () => {
     await user.click(dialog.getByRole("button", { name: "Delete service" }));
     await waitFor(() => expect(screen.queryByText("Service 1")).not.toBeInTheDocument());
   });
-  it("labels planned pages and supports navigation", async () => {
+  it("opens incident history and supports navigation", async () => {
     const user = userEvent.setup(); mockBackend(); render(<App />);
     await user.click(screen.getByRole("link", { name: /Incidents/ }));
-    expect(await screen.findByText("Incidents is not available yet")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: "Go to services" }));
+    expect(await screen.findByText("No incidents on this page")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Services" }));
     expect(await screen.findByRole("heading", { name: "Services" })).toBeInTheDocument();
+  });
+  it("records and displays a deployment", async () => {
+    const user = userEvent.setup(); mockBackend([service(1)]);
+    window.history.pushState({}, "", "/deployments"); render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Service"), "1");
+    await user.type(screen.getByLabelText("Version or commit"), "v1.2");
+    await user.selectOptions(screen.getByLabelText("Environment"), "staging");
+    await user.click(screen.getByRole("button", { name: "Record deployment" }));
+    expect(await screen.findByText("Deployment recorded.")).toBeInTheDocument();
+    expect(await screen.findByText("v1.2")).toBeInTheDocument();
   });
 });

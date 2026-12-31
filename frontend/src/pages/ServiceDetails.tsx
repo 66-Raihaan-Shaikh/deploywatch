@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { api, ApiError } from "../api/client";
@@ -23,9 +23,19 @@ export function ServiceDetails() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  const [noticeKind, setNoticeKind] = useState<"success" | "failure" | "warning">("success");
+  const checkingRef = useRef(false);
+  const cooldownTimer = useRef<number | null>(null);
+  const mounted = useRef(true);
+  const currentId = useRef(id);
+  currentId.current = id;
   const [editing, setEditing] = useState(false);
   const { scheduler, changed } = useOperations();
   function reload() { setVersion((value) => value + 1); }
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (cooldownTimer.current !== null) window.clearTimeout(cooldownTimer.current); }; }, []);
+  useEffect(() => { setCooldown(false); setNotice(""); setService(null); if (cooldownTimer.current !== null) { window.clearTimeout(cooldownTimer.current); cooldownTimer.current = null; } }, [id]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -37,27 +47,39 @@ export function ServiceDetails() {
     return () => controller.abort();
   }, [id, hours, offset, version]);
   async function runCheck() {
-    if (busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try { const result = await api.check(id); setNotice(`Check completed: ${result.outcome.replaceAll("_", " ")}${result.error_category ? ` (${result.error_category})` : ""}.`); setOffset(0); reload(); changed(); }
-    catch (issue) { setError(issue instanceof ApiError ? issue.message : "The check could not be completed."); }
-    finally { setBusy(false); }
+    if (busy || checkingRef.current || cooldown) return;
+    checkingRef.current = true; setChecking(true); setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.check(id);
+      if (!mounted.current || currentId.current !== id) return;
+      // The response has no expected-status snapshot; configuration may change during a check.
+      const mismatch = result.error_category === "unexpected_status" && result.http_status_code != null
+        ? ` Received HTTP ${result.http_status_code}; it did not match the expected status used for this check.` : "";
+      const explanation = result.error_category === "timeout" ? " The request timed out." : result.error_category === "connection_error" ? " The connection failed." : result.outcome === "policy_blocked" ? " The target was blocked by network policy." : result.outcome === "internal_error" ? " The monitoring system could not complete the observation." : "";
+      setNoticeKind(result.outcome === "success" ? "success" : result.outcome === "failure" ? "failure" : "warning");
+      setNotice(`Check completed: ${result.outcome.replaceAll("_", " ")}${result.error_category ? ` (${result.error_category})` : ""}.${mismatch}${explanation}`);
+      setCooldown(true);
+      cooldownTimer.current = window.setTimeout(() => { setCooldown(false); cooldownTimer.current = null; }, 5000);
+      setOffset(0); reload(); changed();
+    }
+    catch (issue) { if (mounted.current && currentId.current === id) setError(issue instanceof ApiError ? issue.message : "The check could not be completed."); }
+    finally { checkingRef.current = false; if (mounted.current) { setChecking(false); setBusy(false); } }
   }
   async function toggle() {
     if (!service || busy) return;
     setBusy(true); setError(""); setNotice("");
-    try { await api.updateService(id, { is_active: !service.is_active }); setNotice(service.is_active ? "Service paused." : "Service resumed."); reload(); changed(); }
+    try { await api.updateService(id, { is_active: !service.is_active }); setNoticeKind("success"); setNotice(service.is_active ? "Service paused." : "Service resumed."); reload(); changed(); }
     catch (issue) { setError(issue instanceof ApiError ? issue.message : "Unable to update this service."); }
     finally { setBusy(false); }
   }
   return <>
     <Link className="text-link detail-back" to="/services"><ArrowLeft size={15} /> All services</Link>
-    {error && <div className="error-banner" role="alert">{error}</div>}{notice && <div className="notice" role="status">{notice}</div>}
+    {error && <div className="error-banner" role="alert">{error}</div>}{notice && <div className={noticeKind === "success" ? "notice" : noticeKind === "failure" ? "error-banner" : "monitoring-warning"} role="status">{notice}</div>}
     {loading && !service ? <div className="state-message" role="status">Loading service details…</div> : !service ? <div className="state-message">Service details are unavailable.</div> : <>
-      <div className="page-heading service-detail-heading"><div className="service-identity"><div className="eyebrow">SERVICE DETAILS</div><h1>{service.name}</h1><p className="target-url">{service.target_url}</p><StatusBadge service={service} /></div><div className="heading-actions"><button className="button secondary" onClick={reload} disabled={loading}><RefreshCw size={15} /> Refresh</button><button className="button secondary" onClick={() => setEditing(true)}>Edit service</button><button className="button secondary" onClick={() => void toggle()} disabled={busy}>{service.is_active ? "Pause" : "Resume"}</button><button className="button primary" onClick={() => void runCheck()} disabled={busy || !service.is_active || scheduler?.monitoring_enabled === false}>{busy ? "Working…" : "Run check"}</button></div></div>
-      {scheduler?.monitoring_enabled === false && <div className="notice">Outbound monitoring is disabled. An operator must enable it and approve this hostname before checks can run.</div>}
-      {service.monitoring_is_stale && <div className="notice">Last-known state: {service.monitoring_status === "up" ? "operational" : "down"}. This observation is stale and does not confirm current availability.</div>}
-      {!service.is_active && <div className="notice">This service is paused. Resume it before running a check.</div>}
+      <div className="page-heading service-detail-heading"><div className="service-identity"><div className="eyebrow">SERVICE DETAILS</div><h1>{service.name}</h1><p className="target-url">{service.target_url}</p><StatusBadge service={service} /></div><div className="heading-actions"><button className="button secondary" onClick={reload} disabled={loading}><RefreshCw size={15} /> Refresh</button><button className="button secondary" onClick={() => setEditing(true)}>Edit service</button><button className="button secondary" onClick={() => void toggle()} disabled={busy}>{service.is_active ? "Pause" : "Resume"}</button><button className="button primary" onClick={() => void runCheck()} disabled={busy || cooldown || !service.is_active || scheduler?.monitoring_enabled === false}>{checking ? "Running check…" : cooldown ? "Please wait…" : "Run check"}</button></div></div>
+      {scheduler?.monitoring_enabled === false && <div className="monitoring-info" role="status"><span><strong>Outbound monitoring is disabled.</strong> An operator must enable it and approve this hostname before checks can run. <Link to="/settings">View monitoring settings</Link></span></div>}
+      {service.monitoring_is_stale && <div className="monitoring-warning" role="status"><strong>Stale observation.</strong> Last-known state: {service.monitoring_status === "up" ? "operational" : "down"}. This observation does not confirm current availability.</div>}
+      {!service.is_active && <div className="monitoring-info" role="status"><strong>This service is paused.</strong> Resume it before running a check.</div>}
       <div className="details-grid"><section className="panel detail-panel"><h2>Configuration</h2><dl><div><dt>Environment</dt><dd>{service.environment}</dd></div><div><dt>Description</dt><dd>{service.description || "—"}</dd></div><div><dt>Interval</dt><dd>{service.check_interval_seconds} seconds</dd></div><div><dt>Timeout</dt><dd>{service.request_timeout_seconds} seconds</dd></div><div><dt>Expected HTTP status</dt><dd>{service.expected_status_code}</dd></div><div><dt>Last checked</dt><dd>{formatDate(service.last_checked_at)}</dd></div></dl></section><section className="panel detail-panel"><h2>Observed checks</h2><p>Historical checks include earlier configurations; uptime is sampled, not continuous.</p><dl><div><dt>Observed uptime</dt><dd>{summary?.observed_uptime_percent == null ? "—" : `${summary.observed_uptime_percent.toFixed(1)}%`}</dd></div><div><dt>Average response</dt><dd>{summary?.average_response_time_ms == null ? "—" : `${summary.average_response_time_ms.toFixed(1)} ms`}</dd></div><div><dt>Completed checks</dt><dd>{summary?.total_checks ?? "—"}</dd></div><div><dt>Successful / failed</dt><dd>{summary ? `${summary.successful_checks} / ${summary.failed_checks}` : "—"}</dd></div></dl></section></div>
       <div className="detail-window"><WindowSelect value={hours} onChange={setHours} /></div>
       {series && <div className="monitoring-stack"><ResponseChart buckets={series.buckets} /><Availability buckets={series.buckets} /></div>}

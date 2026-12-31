@@ -1,6 +1,6 @@
 # DeployWatch
 
-DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, health endpoints, a responsive operations workspace, and local container tooling. Incidents, authentication, and advanced analytics are not implemented yet.
+DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, basic automatic incidents, manually recorded deployments, health endpoints, a responsive operations workspace, and local container tooling. It is a local-development MVP, not a production-ready service.
 
 ## Architecture
 
@@ -64,7 +64,7 @@ The Vite development server proxies `/api` to the local backend. The production 
 
 ## Operations workspace
 
-The React and TypeScript frontend has routed Overview, Services, and read-only Settings pages. Incidents and Deployments are clearly marked as future features. The Overview uses the real 24-hour summary and service list; a dash means no measurement is available. Stale service observations are labelled separately from current availability.
+The React and TypeScript frontend has routed Overview, Services, Incidents, Deployments, and read-only Settings pages. The Overview uses the real 24-hour summary and service list; a dash means no measurement is available. Stale service observations are labelled separately from current availability.
 
 In Services, add or edit a service with its name, HTTP(S) target, optional description, environment, interval, timeout, expected status, and active state. Pause or resume through the row actions. Deletion requires confirmation and removes the service's monitoring history. Environment and active-state filters use the API; the search field filters only the currently loaded page. Registering a service does not approve its target hostname or enable outbound checks.
 
@@ -92,6 +92,8 @@ docker compose up --build -d --no-deps frontend
 | `GET` | `/api/v1/services/{id}/summary` | Observation summary for `hours` (1–720, default 24). |
 | `GET` | `/api/v1/monitoring/summary` | Aggregate observation and current service counts for `hours` (1–720, default 24). |
 | `GET` | `/api/v1/monitoring/scheduler/status` | Read-only scheduler state and safe operational settings. |
+| `GET` | `/api/v1/incidents` | Newest incident records, bounded limit and offset. |
+| `GET`, `POST` | `/api/v1/deployments` | List or manually record deployments (201 on creation). |
 
 Invalid requests return 422. Database failures return a generic 503. The API is unauthenticated and intended only for local development; do not expose it publicly.
 
@@ -111,7 +113,7 @@ Targets must be HTTP or HTTPS URLs without credentials. Literal non-public, loop
 
 ## Database migrations
 
-Migration `20261224_0003` adds monitoring history and a configuration revision; `20261224_0004` permits the scheduled trigger. Earlier migrations are unchanged. Deleting a service cascades to its check history. From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
+Migration `20261224_0003` adds monitoring history and a configuration revision; `20261224_0004` permits the scheduled trigger; `20261231_0005` adds incident and deployment records. Earlier migrations are unchanged. Deleting a service cascades to its checks, incidents and deployments. From `backend/`, after activating the virtual environment and configuring `DATABASE_URL`:
 
 ```powershell
 alembic upgrade head
@@ -150,7 +152,7 @@ docker compose config
 
 ## Current scope limits
 
-Detailed monitoring charts and history views are reserved for Task 05B; incident and deployment workflows remain future work. User authentication, notifications, and advanced analytics are not implemented. Existing records created before service validation may require review before monitoring is enabled.
+Monitoring charts, history, basic incidents and manual deployment records are implemented. Authentication, authorization, external notifications, CI/CD integration, rollback and advanced analytics are not implemented. Existing records created before service validation may require review before monitoring is enabled.
 
 ## Manual monitoring
 
@@ -171,6 +173,8 @@ docker compose up -d --no-deps backend
 ```
 
 Checks for unknown services return 404; paused or already-running checks return 409; unapproved hosts return 403; capacity or per-service rate limits return 429; and disabled monitoring or a database failure returns 503. A completed check with a target failure still returns 200 with a persisted failure result. Capacity is four checks per process and the same service has a five-second minimum spacing between completed checks. These limits are process-local: use exactly one backend worker and one replica.
+
+The service details page disables duplicate submissions during a manual check and waits five seconds after a completed result before allowing another. A 429 may indicate either capacity or spacing; the interface does not infer a service-specific cooldown from it. Check outcomes are shown separately from API errors. The result does not store the expected-status snapshot, so an unexpected-status message reports the observed status without claiming which expected value was used.
 
 An active service is `unknown` until a valid observation, `up` after a successful observation, or `down` after a target failure; inactive services are `paused`. Policy-blocked or internal errors are reported as the latest outcome but do not change the most recent valid status. Results carry a configuration revision: changing the target, timeout, expected status, or active flag makes previous observations stale for current status. Latest-check fields can refer to an older revision; `latest_check_is_current` identifies that case. `monitoring_is_stale` is true when the latest eligible current-revision observation is older than the greater of three intervals or 120 seconds; it is null for paused or unknown services. The aggregate `stale_services` count is a subset of up/down counts. A frontend should label stale up/down values as past observations, not confirmed current availability.
 
@@ -226,7 +230,24 @@ Set-Location ..
 docker compose up --build -d --no-deps frontend
 ```
 
-The dashboard uses Recharts and manual data refresh; the connectivity indicator refreshes separately. No monitoring is automatically enabled. Incident and deployment features remain future work.
+The dashboard uses Recharts and manual data refresh; the connectivity indicator refreshes separately. No monitoring is automatically enabled.
+
+## Incidents and deployments
+
+An eligible current-configuration failed check opens an incident; later failures do not create duplicate open incidents. A successful current-configuration check resolves it. Policy blocks and internal errors do not imply downtime, and late results for an obsolete configuration do not change incidents. An open incident remains open through a configuration change or pause until a valid subsequent success. Incidents are not generated retrospectively from older checks.
+
+Use **Incidents** to inspect open and resolved records. Use **Deployments** to choose a service, enter a version or commit, environment, outcome and optional notes, then record it. Records are manual and do not trigger deployment or imply causation. The service selector currently shows the first 100 services. Both lists are paginated. Removing a service also removes its incidents and deployment records.
+
+### Demonstration walkthrough
+
+1. Open Overview and explain that empty or stale measurements do not imply uptime.
+2. Register a service on Services; its initial state is unknown.
+3. Open its details to review actual monitoring history and charts. Checks require an operator-approved hostname and opt-in monitoring.
+4. Show Incidents for actual recorded failures and recoveries.
+5. Record a release on Deployments and show its history.
+6. Open Settings to show monitoring and scheduler status. Capture screenshots locally using the browser or operating system screenshot tool; avoid sensitive data.
+
+Future improvements include authentication, network-level egress controls, scheduled-monitoring UAT, richer incident workflows and CI/CD integration. The API is unauthenticated and must remain loopback-only.
 
 Frontend tests require a compatible Node release (the project specifies Node 22.13 or newer) and the dependencies from `npm ci`. Run `npm test` from `frontend`. Vitest uses one isolated threads worker. Both forks and threads have intermittently timed out during worker startup on Windows; the underlying cause is not yet established. In Vitest 5.1.2 the startup deadline includes loading and setting up jsdom, before the test setup file and application test module run. A minimal Vitest test reproduced the timeout with jsdom but passed with the Node environment, without importing the application. Low available memory or slow dependency loading may contribute, but has not been proven to cause the timeout. If a timeout occurs, inspect available memory and disk activity and avoid running other resource-intensive work simultaneously; do not disable security software.
 

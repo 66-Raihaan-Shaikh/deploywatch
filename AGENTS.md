@@ -2,7 +2,7 @@
 
 ## Product and scope
 
-DeployWatch is a professional application deployment and health-monitoring platform for engineering and operations teams. It supports service configuration, manual and opt-in scheduled monitoring, and operational health endpoints. Do not present planned work as implemented. Current exclusions include incidents, notifications, authentication, authorization, and advanced analytics unless explicitly added to scope.
+DeployWatch is an application deployment and health-monitoring platform for engineering and operations teams. It supports service configuration, manual and opt-in scheduled monitoring, basic automatic incidents, manual deployment records, and operational health endpoints. External notifications, authentication, authorization, and advanced analytics are excluded unless explicitly added to scope.
 
 ## Architecture
 

@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.v1.health import router as health_router
 from app.api.v1.services import router as services_router
 from app.api.v1.monitoring import router as monitoring_router
+from app.api.v1.events import router as events_router
 from app.core.config import get_settings
 from app.db.database import Database
 from app.monitoring.execution import MonitoringExecutor
@@ -34,6 +35,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     application.include_router(health_router, prefix="/api/v1")
     application.include_router(services_router, prefix="/api/v1")
     application.include_router(monitoring_router, prefix="/api/v1")
+    application.include_router(events_router, prefix="/api/v1")
 
     @application.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:

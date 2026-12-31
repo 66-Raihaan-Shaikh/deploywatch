@@ -9,7 +9,7 @@ import anyio
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.models import MonitoredService, MonitoringResult
+from app.models import Incident, MonitoredService, MonitoringResult
 from app.monitoring.transport import DnsFailure, SecureHttpProbe, UnsafeTarget
 
 MAX_CONCURRENT_CHECKS = 4
@@ -69,10 +69,18 @@ class MonitoringExecutor:
 
     def _persist(self, result: MonitoringResult) -> MonitoringResult:
         with self.database.session_factory() as session:
-            if session.get(MonitoredService, result.service_id) is None:
+            service = session.scalar(select(MonitoredService).where(MonitoredService.id == result.service_id).with_for_update())
+            if service is None:
                 raise HTTPException(status_code=404, detail="Service not found")
             try:
                 session.add(result)
+                if service.is_active and service.monitoring_revision == result.config_revision and result.outcome in ("success", "failure"):
+                    incident = session.scalar(select(Incident).where(Incident.service_id == result.service_id, Incident.resolved_at.is_(None)))
+                    if result.outcome == "failure" and incident is None:
+                        session.add(Incident(service_id=result.service_id, started_at=result.checked_at,
+                                             failure_reason=result.error_description, config_revision=result.config_revision))
+                    elif result.outcome == "success" and incident is not None:
+                        incident.resolved_at = result.checked_at
                 session.commit()
                 session.refresh(result)
             except Exception:

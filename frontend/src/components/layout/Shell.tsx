@@ -31,7 +31,7 @@ export function Shell() {
       <div className="brand"><span className="brand-mark"><Activity size={19} strokeWidth={2.5} /></span><span>Deploy<span className="brand-accent">Watch</span></span><button ref={closeButton} className="icon-button mobile-close" aria-label="Close navigation" onClick={() => setOpen(false)}><X size={19} /></button></div>
       <div className="workspace-label">WORKSPACE</div>
       <nav aria-label="Primary navigation" className="navigation">
-        {links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}><Icon size={18} /><span>{label}</span>{(label === "Incidents" || label === "Deployments") && <span className="nav-soon">SOON</span>}</NavLink>)}
+        {links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}><Icon size={18} /><span>{label}</span></NavLink>)}
       </nav>
       <div className="sidebar-bottom"><div className="sidebar-note"><ShieldCheck size={17} /><div><strong>Local workspace</strong><span>Operator-controlled monitoring</span></div></div><NavLink to="/settings" className="sidebar-help" onClick={() => setOpen(false)}><Settings size={16} /> Workspace settings <ChevronRight size={14} /></NavLink></div>
     </aside>

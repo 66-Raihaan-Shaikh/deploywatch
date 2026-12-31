@@ -8,3 +8,5 @@
 .measurement-details{margin:0 22px 18px;color:#cbd5e1;font-size:12px}.measurement-details summary{cursor:pointer}.measurement-details li{margin:6px 0}
 .monitoring-stack,.monitoring-stack>*{min-width:0}.recent-list li>*{min-width:0;overflow-wrap:anywhere}
 .recent-list .text-link{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.monitoring-warning{padding:14px 16px;margin-bottom:18px;border:1px solid #a16207;border-radius:8px;background:#33270f;color:#fde68a}
+.monitoring-info{padding:14px 16px;margin-bottom:18px;border:1px solid #38516b;border-radius:8px;background:#17283b;color:#d4e5f5;font-size:12px;line-height:1.5}.monitoring-info a{color:#a7e6ff;text-decoration:underline}.monitoring-warning{font-size:12px;line-height:1.5}.service-detail-heading .button.primary:disabled,.service-detail-heading .button.primary:disabled:hover{background:#29384a;border-color:#405268;color:#bdcbd9;opacity:1}

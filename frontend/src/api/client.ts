@@ -1,4 +1,5 @@
 import type { CheckList, CheckResult, RecentResult, SchedulerStatus, Service, ServiceInput, ServiceList, ServiceSummary, Summary, TimeSeries } from "../types/api";
+import type { Deployment, DeploymentInput, Incident } from "../types/api";
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number, public fields: Record<string, string> = {}) {
@@ -49,6 +50,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  incidents: (offset: number, signal?: AbortSignal) => request<Incident[]>(`/incidents?limit=50&offset=${offset}`, { signal }),
+  deployments: (offset: number, signal?: AbortSignal) => request<Deployment[]>(`/deployments?limit=50&offset=${offset}`, { signal }),
+  createDeployment: (data: DeploymentInput) => request<Deployment>("/deployments", { method: "POST", body: JSON.stringify(data) }),
   live: (signal?: AbortSignal) => request<{ status: string }>("/health/live", { signal }),
   ready: (signal?: AbortSignal) => request<{ status: string; database: string }>("/health/ready", { signal }),
   scheduler: (signal?: AbortSignal) => request<SchedulerStatus>("/monitoring/scheduler/status", { signal }),
