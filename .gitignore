@@ -24,3 +24,7 @@ Thumbs.db
 *.db
 *.log
 docker-compose.override.yml
+# Local Codex evidence exports may contain private conversation data.
+DeployWatch_Codex_Evidence_Pack*.pdf
+*sanitized_transcript*
+rollout-*.jsonl

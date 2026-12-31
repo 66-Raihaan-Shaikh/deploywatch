@@ -2,6 +2,8 @@
 
 The repository already contains `overview.jpg`, `services.jpg`, `task05b-empty.jpg` and `task05b-fixture.jpg`. Review them before reuse; their freshness and submission suitability have not been verified. The new PNG captures below have not yet been created. Capture them from the running local application after checking that no credentials or sensitive information are visible:
 
+These are earlier application captures, not final-release screenshots. `overview.jpg`, `services.jpg`, and `task05b-empty.jpg` show empty states; `task05b-fixture.jpg` shows an isolated synthetic test fixture and must not be described as real monitoring data. The fixture predates later responsive and notification fixes.
+
 | Filename | Page and content |
 | --- | --- |
 | `01-overview.png` | Overview with service metrics, incident alerts and recent deployment activity. |

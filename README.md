@@ -29,6 +29,14 @@ Python 3.12, FastAPI, SQLAlchemy, Alembic, HTTPX and PostgreSQL 16; React, TypeS
 
 See [architecture decisions](docs/architecture.md) for details.
 
+## Repository structure
+
+- `backend/app/`: API, models, monitoring executor and scheduler.
+- `backend/alembic/` and `backend/tests/`: database migrations and backend tests.
+- `frontend/src/` and `frontend/src/test/`: application pages, components and frontend tests.
+- `docs/`: architecture, submission notes, screenshots and the sanitized evidence index.
+- `compose.yaml` and `.github/workflows/`: local orchestration and configured CI.
+
 ## Prerequisites
 
 - Windows 10/11 with PowerShell
@@ -55,6 +63,8 @@ Open `http://localhost:5173`. The API is available at `http://localhost:8000` di
 Swagger documentation is available at `http://localhost:8000/docs`.
 The published ports bind to loopback for local development.
 The backend container applies the included Alembic migration before starting.
+
+To stop the local stack without removing its database volume, run `docker compose stop` from the repository root. Start it again with `docker compose start`. Do not use `docker compose down -v` if you want to preserve database data.
 
 ## Run locally on Windows
 
@@ -288,3 +298,5 @@ The build may need access to the configured image and package registries; the te
 ## Codex and submission
 
 The project owner directed Codex in repository inspection, implementation, migrations, security-oriented transport testing, UI development, regression checks and documentation. The owner reviewed results, resolved environment blockers and performed real-data acceptance. See [submission notes and demo script](docs/submission.md) and [screenshot instructions](docs/screenshots/README.md). No license has been selected.
+
+DeployWatch was prepared for the Build with Codex One-Month Challenge. The [sanitized evidence index](docs/evidence/README.md) maps the development lifecycle to available records. The intended final release is **v0.1.0**; its [GitHub release page](https://github.com/66-Raihaan-Shaikh/deploywatch/releases/tag/v0.1.0) remains pending publication or independent verification. The remote tag `v0.1.0` was observed at `af2ab70`; check its target before publishing because a subsequent documentation commit will have a different hash. No public live deployment is claimed.

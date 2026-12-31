@@ -40,12 +40,15 @@ DeployWatch is an application deployment and health-monitoring platform for engi
 ## Common commands (PowerShell)
 
 ```powershell
-Set-Location backend; ..\.venv\Scripts\python.exe -m pytest -q
-Set-Location backend; alembic upgrade head
-Set-Location frontend
+Push-Location backend
+..\.venv\Scripts\python.exe -m pytest -q
+# Set DATABASE_URL for the intended database before applying migrations.
+alembic upgrade head
+Pop-Location
+Push-Location frontend
 npm run build
 npm test
-Set-Location ..
+Pop-Location
 docker compose config
 docker compose up --build
 # If native Windows Vitest worker startup fails, from the repository root:
