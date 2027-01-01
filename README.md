@@ -1,8 +1,10 @@
 # DeployWatch
 
-**A local operations workspace for monitoring HTTP services and recording deployments.**
+**An operations workspace for monitoring HTTP services and recording deployments.**
 
-DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, basic automatic incidents, manually recorded deployments, health endpoints, a responsive operations workspace, and local container tooling. It is a local-development MVP, not a production-ready service.
+**[Open the public Render demo](https://deploywatch-demo-qr8e.onrender.com).** The hosted demo is read-only and displays clearly labelled synthetic demonstration data; monitoring and scheduling are disabled. The free service may sleep when inactive. The full interactive application remains available through the local setup below. The API is unauthenticated and the project is not production-ready.
+
+DeployWatch is an application deployment and health monitoring platform for developers, DevOps engineers, and IT operations teams. It provides service management, manual and optional scheduled HTTP checks, basic automatic incidents, manually recorded deployments, health endpoints, a responsive operations workspace, and local container tooling. Its interactive installation is a local-development MVP.
 
 ## Problem and solution
 

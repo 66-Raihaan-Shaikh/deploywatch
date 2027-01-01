@@ -17,4 +17,6 @@ No cloud resources are created by this repository automatically. Confirm your Re
 
 The demo-specific image requires `DEMO_MODE=true`, `DEMO_SEED=true`, and an explicit PostgreSQL `DATABASE_URL`; it exits otherwise. It uses a demo-only marker table outside the application migration chain to identify the dedicated seeded database. It is not a general-purpose initializer for user data. Never point it at the interactive local database.
 
-For rollback, redeploy a previously reviewed compatible image or commit. Image rollback does not reverse schema changes: review migration compatibility and backups separately, and never automatically downgrade or remove a volume. No hosted URL or cloud acceptance is claimed until the provider deployment has actually been verified.
+For rollback, redeploy a previously reviewed compatible image or commit. Image rollback does not reverse schema changes: review migration compatibility and backups separately, and never automatically downgrade or remove a volume.
+
+The owner reports that the public read-only demo is deployed at [deploywatch-demo-qr8e.onrender.com](https://deploywatch-demo-qr8e.onrender.com). A later evidence update observed the public readiness response; platform firewall settings, write rejections, restart persistence and cold-start behavior were not independently retested in that update. The owner reports the database dashboard displayed an expiry of 31 January 2027; confirm its current status with the provider.

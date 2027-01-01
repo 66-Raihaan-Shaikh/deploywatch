@@ -8,7 +8,7 @@ A local operations workspace that brings HTTP service checks, sampled monitoring
 
 DeployWatch helps developers and operations teams configure HTTP/HTTPS services, inspect real observations and understand what happened over time. Its dashboard shows last-known service states, sampled response times, incident alerts, recoveries and recent deployment records. Service details retain configuration, check history and visualizations; Settings exposes operator-controlled monitoring state.
 
-The MVP runs locally. It does not perform deployments, infer deployment causation, provide authentication or claim continuous availability.
+The interactive MVP runs locally. A separate [public read-only Render demo](https://deploywatch-demo-qr8e.onrender.com) presents synthetic records with monitoring and scheduling disabled. It does not perform deployments, infer deployment causation, provide authentication or claim continuous availability.
 
 ## Problem and solution
 
@@ -47,7 +47,7 @@ Incident and scheduler behavior have automated test coverage. A live scheduled-m
 
 ## Known limitations
 
-- Local MVP only: unauthenticated API, no production deployment or verified network-level egress enforcement.
+- Interactive MVP intended for local use; public demo is read-only with synthetic data. Neither is a production deployment, and network-level egress enforcement is not verified.
 - One backend worker and one replica; monitoring and scheduling default to disabled.
 - Observed uptime is sampled, not continuous; old observations may be stale and retention affects history.
 - Deployments are manual records; no CI/CD, rollback, external notifications or incident collaboration.
